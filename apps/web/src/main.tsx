@@ -1,8 +1,11 @@
+import { AdminGate } from "./AdminGate";
+import { lock } from "./lib/api";
 import { modes } from "./modes";
 import { createRoot } from "react-dom/client";
 import { useState, useEffect, lazy, Suspense } from "react";
 import {
   SlidersHorizontal,
+  LockKeyhole,
   Plus,
   ArrowUpRight,
   Trash2,
@@ -235,7 +238,7 @@ function Home() {
     </main>
   );
 }
-function Workbench() {
+function Workbench({ protectedMode }: { protectedMode: boolean }) {
   const [show, toggle] = useState(false);
   const match = location.pathname.match(/^\/profiles\/([a-z0-9-]+)\/?$/i);
   return (
@@ -249,10 +252,22 @@ function Workbench() {
             识微 <i>·</i>
             <em>PersonaDelta</em>
           </a>
-          <button className="outline" onClick={() => toggle(true)}>
-            <SlidersHorizontal />
-            模型设置
-          </button>
+          <div className="adminActions">
+            <button
+              className="outline"
+              aria-label="模型设置"
+              onClick={() => toggle(true)}
+            >
+              <SlidersHorizontal />
+              <span>模型设置</span>
+            </button>
+            {protectedMode && (
+              <button className="outline" aria-label="锁定退出" onClick={lock}>
+                <LockKeyhole />
+                <span>锁定退出</span>
+              </button>
+            )}
+          </div>
         </div>
       </header>
       {match ? <ProfilePage id={match[1]!} /> : <Home />}
@@ -267,7 +282,9 @@ createRoot(document.getElementById("root")!).render(
     {guest ? (
       <Guest code={location.pathname.split("/")[2] || ""} />
     ) : (
-      <Workbench />
+      <AdminGate>
+        {(enabled) => <Workbench protectedMode={enabled} />}
+      </AdminGate>
     )}
   </Suspense>,
 );

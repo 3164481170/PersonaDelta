@@ -300,3 +300,22 @@ test("real-world disconfirmation supersedes observer inference and survives lowe
   assert.equal(p.derived_axes.communication_style.evidence[1].weight, 1);
   assert.match(p.derived_axes.communication_style.value, /实测锚点/);
 });
+
+test("admin and MCP tokens leave both guest rounds and health open", async (t) => {
+  const { request, path, replies } = await setup(t, "workbench", "agent");
+  assert.deepEqual(await request("/health", {}, 200, {}, "GET"), {
+    status: "ok",
+  });
+  const { shareCode } = await request(path + "/quiz/create", {}, 201, {
+    "x-admin-token": "workbench",
+  });
+  const url = "/quiz/" + shareCode;
+  assert.equal((await request(url, {}, 200, {}, "GET")).questions.length, 6);
+  replies.push(followUps, dual);
+  assert.equal(
+    (await request(url + "/round1", answers("AAAAAD"))).questions.length,
+    3,
+  );
+  assert.deepEqual(await request(url + "/round2", answers("ABC", 7)), { card });
+  await request(url + "/other", {}, 401);
+});

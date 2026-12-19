@@ -328,9 +328,15 @@ def via_api(args, patch):
     base = parsed.scheme + "://" + parsed.netloc + "/api"
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
 
+    headers = {"Content-Type": "application/json"}
+    if args.admin_token_file:
+        token = args.admin_token_file.read_text(encoding="utf-8").strip()
+        require(token and token.isascii() and token.isprintable(), "Invalid admin token file")
+        headers["X-Admin-Token"] = token
+
     def request(path, body=None):
         req = urllib.request.Request(base + path, data=None if body is None else dump(body).encode("utf-8"),
-                                     headers={"Content-Type": "application/json"})
+                                     headers=headers)
         try:
             with opener.open(req, timeout=15) as response:
                 return json.load(response)
@@ -365,6 +371,7 @@ def main():
     connection.add_argument("--db", type=pathlib.Path, default=DEFAULT_DB,
                             help="Existing PersonaDelta SQLite file (default: apps/server/data/persona.sqlite)")
     connection.add_argument("--api-url", help="Local Express origin, e.g. http://127.0.0.1:3001")
+    parser.add_argument("--admin-token-file", type=pathlib.Path, help="File containing only the local API admin token")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("list", help="Profile summaries and hit rates")
     for name, help_text in (("get", "Compact prediction input"), ("stats", "Rates, anchor count and gaps"),
@@ -379,6 +386,7 @@ def main():
             command.add_argument("--actual", required=True)
             command.add_argument("--root-cause", choices=CAUSES, help="Required for misses and high-confidence partial hits")
     args = parser.parse_args()
+    require(not args.admin_token_file or args.api_url, "--admin-token-file requires --api-url")
     if args.command == "calibrate":
         args.actual = args.actual.strip()
         require(0 < len(args.actual.encode("utf-16-le")) <= 4000, "Expected a nonempty answer up to 2000 characters")

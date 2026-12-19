@@ -1,41 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Profile } from "@personadelta/shared";
-import { setup } from "./mock.js";
+import { setup, delta, forecast, material } from "./mock.js";
 
-const delta = {
-  language_fingerprint: {
-    average_sentence_length_chars: 7,
-    punctuation: ["！"],
-    tone_particles: [],
-    reply_rhythm: null,
-    frequent_expressions: [],
-  },
-  defense_and_triggers: {
-    defense_mechanisms: [],
-    emotional_pain_points: [],
-    hard_boundaries: [],
-  },
-  behavior: "先发一条短句",
-  comparisons: [],
-  axes: [{ axis: "communication_style", value: "短句", confidence: 95 }],
-};
-const material = {
-  context_tag: "close_friend",
-  source_type: "chat_log",
-  text: "PRIVATE-INGEST-STRING",
-};
-const forecast = {
-  natural_question: "好友突然取消双人旅行时会怎么回复？",
-  prediction: "十分钟内发一条确认短句",
-  secondary_possibility: "次日发语音追问",
-  excluded: "立刻打电话质问",
-  confidence: "high",
-  reasoning: "此前场景中倾向短句",
-  contexts: ["close_friend"],
-  affected_axes: ["communication_style"],
-  insufficient_evidence: false,
-};
 const image =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR9sAAAAASUVORK5CYII=";
 

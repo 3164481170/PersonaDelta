@@ -8,6 +8,7 @@
 
 ```text
 apps/server/                Express、better-sqlite3、模型客户端和业务 API
+  src/mcp/                  共享工具、规则资源和两种 MCP 传输
   data/persona.sqlite       运行时数据库，首次启动自动创建，Git 忽略
   test/                     单元测试、模拟模型及 CLI 跨端测试
 apps/web/                   React、Vite、Tailwind 工作台和访客问卷
@@ -43,6 +44,77 @@ curl -X POST http://127.0.0.1:3001/api/llm/test
 ```
 
 健康检查成功返回 `{"status":"ok"}`。第二条会发起一次可能计费的模型请求，返回 `{"ok":true}` 表示基础连接正常。它不验证图片识别效果。档案管理、本地校准、CLI 和自动化测试不需要模型密钥。
+
+## 访问控制与公网部署
+
+在 `apps/server/.env` 配置并重启服务。公网部署前分别运行两次 `openssl rand -hex 32`，把两个独立随机值填到对应字段。不要给口令添加 `VITE_` 前缀。
+
+| 变量 | 用途 | 留空行为 |
+| --- | --- | --- |
+| `ADMIN_TOKEN` | 工作台 API 口令，支持 `x-admin-token` 或 `Authorization: Bearer <ADMIN_TOKEN>` | 放行管理请求，仅建议可信本地开发时留空 |
+| `MCP_TOKEN` | 远程 `/mcp` 只接受 `Authorization: Bearer <MCP_TOKEN>` | 回退到 `ADMIN_TOKEN`，两者都为空时远程 MCP 拒绝访问 |
+| `MCP_ALLOWED_ORIGINS` | 允许的浏览器来源，如 `https://agent.example.com,https://admin.example.com`，精确匹配且无末尾斜线 | 允许同源和不带 Origin 的原生客户端 |
+
+- 无需口令的接口只有 `GET /api/health`、`GET /api/auth/status`、`GET /api/quiz/:shareCode` 和对应的两次 POST 答题。状态接口仅返回 `authEnabled` 和 `authenticated` 两个布尔值。创建问卷需要管理员权限。
+- 其余工作台 API 在启用鉴权后遇到缺失或无效口令返回 401。工作台启动时先检查状态，解锁成功后才把口令以明文存入此站点的 localStorage。401 或「锁定退出」会清除管理员口令并锁定工作台，浏览器的 BYOK 设置单独保留。更换口令后重启后端即可吊销旧口令。
+- 访客 `/q/:shareCode` 不查询管理员状态，也不发送管理员或模型密钥。向微信分享时使用访客 HTTPS 域名拼接返回的 `path`，仅代理问卷 API 到 `QUIZ_PORT`。不要把口令写进链接。
+- 公网入口使用 HTTPS，限制请求速率、请求体和出站网络，关闭敏感请求头和问卷路径日志。保留 `Authorization`、`Mcp-Session-Id`、`MCP-Protocol-Version` 和流式响应。TLS 在代理终止时，浏览器 MCP 客户端的外部来源需加入 `MCP_ALLOWED_ORIGINS`。允许来源的 CORS 预检可免密返回 204，实际 MCP 调用仍逐次校验 Bearer。不要开放 Vite 或将整个仓库作为静态目录。
+
+## 接入 MCP
+
+本地 Stdio 和远程 Streamable HTTP 复用管理端的服务、模型环境变量与 `apps/server/data/persona.sqlite`。MCP 不读取浏览器 BYOK。客户端能读写全部档案并触发模型请求，请仅授权可信客户端。以下为支持 `mcpServers` 的客户端配置，替换路径、域名与口令后任选一种接入。
+
+### 远程 Streamable HTTP
+
+启动 Express 后，直连地址为 `http://127.0.0.1:3001/mcp`。公网请使用受保护的 HTTPS 管理域名。以下配置适用于支持自定义请求头的客户端，如 Claude Code 的本地 MCP 配置。把含口令的配置保存在仓库外，优先使用客户端的密钥管理功能。
+
+```json
+{
+  "mcpServers": {
+    "personadelta": {
+      "type": "http",
+      "url": "https://admin.example.com/mcp",
+      "headers": {
+        "Authorization": "Bearer REPLACE_WITH_MCP_TOKEN"
+      }
+    }
+  }
+}
+```
+
+默认在初始化时创建会话，后续请求携带服务端返回的 `Mcp-Session-Id`。可用 DELETE 结束会话，空闲 30 分钟后过期，单进程最多保留 128 个会话。会话失效返回 404 时重新初始化。无状态客户端可将地址改为 `/mcp?stateless=1`。管理与 MCP 口令分开设置时，两者不能互换。
+
+### 本地 Stdio
+
+在仓库根目录运行 `npm ci` 和 `npm run build`，将下方路径替换为本机绝对路径。Claude Desktop 等客户端可以直接启动 Node 进程，无需启动 Web 服务或传入 HTTP 口令。保留 `skill/persona-profiler/references` 和 `shared` 目录。
+
+```json
+{
+  "mcpServers": {
+    "personadelta": {
+      "command": "node",
+      "args": ["/absolute/path/PersonaDelta/apps/server/dist/mcp/stdio.js"]
+    }
+  }
+}
+```
+
+开发时也可在仓库根目录或 `apps/server` 执行 `npm run mcp:stdio`。进程等待标准输入中的 JSON-RPC 消息，协议独占 stdout，诊断输出走 stderr。项目的 `.npmrc` 关闭 npm 启动横幅，其他命令需要 npm 诊断时可用 `npm --loglevel=notice ci` 等显式打开。
+
+### 工具和资源
+
+| 工具 | 输入与结果 |
+| --- | --- |
+| `list_profiles` | 空对象，返回 `profiles` 摘要、两项命中率和盲区数量 |
+| `create_profile` | `alias`，返回含 `id` 的新档案 |
+| `get_profile` | `profileId`，返回压缩画像、`blind_spots` 和 `stats` |
+| `ingest_context` | `profileId`、`text`、`source_type`、`context_tag`，仅接收文本，保留已验证锚点 |
+| `generate_probes` | `profileId` 和可选 `count`，默认 6，范围 5–8 |
+| `create_quiz_session` | `profileId` 和可选 `title`，返回 `shareCode`、`title` 和 `path` |
+| `predict_question` | `profileId`、`question` 和可选 `context_tag`、`axis`，返回带 `id` 的预测，触及盲区时降为 low |
+| `calibrate_prediction` | `predictionId`、`actual_answer`、`score`（1、0.5 或 0）和可选 `root_cause`，返回锚点和最新统计 |
+
+通过 `resources/read` 读取两份只读 Markdown 规范。出题前读 `persona://rules/anti-barnum`，评分前读 `persona://rules/calibration`。预测和校准均与工作台互通，同一题只能校准一次。
 
 ## 模型配置
 
@@ -88,7 +160,7 @@ PORT=3001
 开发服务器将 `/api` 代理到 `http://127.0.0.1:3001`。后端端口变化时，可用 `API_TARGET=http://127.0.0.1:3005 npm run dev:web`。模型设置支持测试未保存的配置，修改服务地址会清空密钥输入。Ollama 地址由后端访问。问卷始终使用服务端默认配置。
 
 - 工作台首页为 `/`，档案页为 `/profiles/:id`，支持通过地址栏片段 `#view`、`#input`、`#lab`、`#json` 定位。待校准题目保存在数据库，尚未提交的表单内容仅保留在当前页面。
-- 生产环境把 `apps/web/dist` 作为静态根目录。先将管理站点的 `/api/` 转发至管理端，其他页面路径回退到 `index.html`。仅在受保护的网络或身份认证后开放管理站点。为图片上传和模型延迟配置足够的代理请求体限制与超时。
+- 生产环境把 `apps/web/dist` 作为静态根目录。先将管理站点的 `/api/` 和按需启用的 `/mcp` 转发至管理端，其他页面路径回退到 `index.html`。仅在受保护的网络或身份认证后开放管理站点。为图片上传和模型延迟配置足够的代理请求体限制与超时。
 - 访客链接默认使用当前站点地址。本机 localhost 地址不能直接在另一台手机打开。跨设备分享时，建议构建前设置 `VITE_QUIZ_ORIGIN=https://quiz.example.com`，将相同静态文件发布到独立 HTTPS 域名，路由 `/q/:shareCode` 回退到 `index.html`，仅允许静态资源和问卷页，并仅将 `/api/quiz/` 转发到 QUIZ_PORT。其他 API 一律拒绝。切勿将开发服务器直接暴露给访客。
 
 ## 构建、生产启动与校验
@@ -106,6 +178,9 @@ npm start -w apps/server
 ```caddyfile
 http://localhost:8787 {
     bind 127.0.0.1
+    handle /mcp {
+        reverse_proxy 127.0.0.1:3001
+    }
     handle /api/* {
         reverse_proxy 127.0.0.1:3001
     }
@@ -142,6 +217,8 @@ python3 "$CLI" --api-url "$BASE" stats --id "$ID"
 ```
 
 `get` 输出供推理的压缩视图，保留每个场景最近 6 条差值、最近 12 个锚点的短摘录和维度来源。若有连续两次零分的维度，needs_chat_log_or_probe 会提示补充素材。压缩视图不能代替完整备份。标准 profile.json 从工作台的“原始 JSON”下载。
+
+启用管理员口令后，给下文所有 CLI 的 API 调用加上全局参数 `--admin-token-file`。例如 `python3 "$CLI" --api-url "$BASE" --admin-token-file /secure/admin.token list`。文件仅写入口令本身，保存在仓库外并限制为仅当前用户可读。直连 SQLite 依靠本机文件权限。下文 curl 示例默认本机免密，启用鉴权时请通过受保护的 curl 配置文件传入管理员请求头。
 
 ### 增量合并
 
@@ -215,7 +292,7 @@ Git 默认忽略环境文件、数据库、上传目录和 JSON 文件，仅放�
 
 ## 部署边界
 
-服务默认仅供可信单用户在本机使用，未内置鉴权。BYOK 可指定模型地址，开放远程访问前请配置身份验证和出站地址限制。只接入可信服务，远程端点使用 HTTPS。
+服务面向可信单用户，口令持有人可访问全部档案。BYOK 可指定模型地址，开放远程访问前请配置身份验证和出站地址限制。只接入可信服务，远程端点使用 HTTPS。
 录入时原始素材会发送给选定的模型服务。应用在内存中处理图片，数据库保存抽取特征、预测和校准回答。特征过滤无法保证清除所有身份信息，模型提供方也可能留存请求。使用已获授权并预先脱敏的材料，敏感场景优先选用本地模型。
 
 ## 无聊天记录时建档

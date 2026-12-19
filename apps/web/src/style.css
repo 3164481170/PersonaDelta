@@ -943,3 +943,35 @@ pre {
     animation-iteration-count: 1 !important;
   }
 }
+
+.gate {
+  min-height: 100dvh;
+  background: radial-gradient(ellipse at top, #dfefe7, transparent 70%);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+.gate .panel {
+  width: min(100%, 410px);
+  padding: clamp(22px, 6vw, 36px);
+  gap: 32px;
+  box-shadow: 0 12px 48px #2854430d;
+}
+.gate h1 {
+  font-size: 24px;
+}
+.gate input {
+  font-size: 16px;
+}
+.adminActions {
+  display: flex;
+  gap: 8px;
+}
+@media (max-width: 540px) {
+  .adminActions:has(button + button) button span {
+    display: none;
+  }
+  .adminActions:has(button + button) button {
+    width: 40px;
+  }
+}

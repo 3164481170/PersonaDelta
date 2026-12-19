@@ -4,17 +4,15 @@ import multer from "multer";
 import type Database from "better-sqlite3";
 import { z } from "zod";
 import { ApiError, llmFor } from "../services/llm.js";
+import { mergeStructured, structuredInput } from "../services/profile.js";
 import {
-  axes,
-  contexts,
-  allContexts,
-  emptyProfile,
-  ingest,
-  mergeStructured,
-  structuredInput,
-  sources,
-} from "../services/profile.js";
-import { batchTest, predict } from "../services/prediction.js";
+  workbench,
+  alias,
+  materialFields,
+  question,
+  grading,
+} from "../services/workbench.js";
+import { batchTest } from "../services/prediction.js";
 import { store } from "../services/store.js";
 
 const maxImage = 5 * 1024 * 1024;
@@ -28,11 +26,9 @@ const upload = multer({
     fieldSize: 128 * 1024,
   },
 }).single("image");
-const alias = z.strictObject({ alias: z.string().trim().min(1).max(100) });
 const material = z.strictObject({
-  context_tag: z.enum(contexts),
-  source_type: z.enum(sources),
-  text: z.string().trim().min(1).max(30000).optional(),
+  ...materialFields,
+  text: materialFields.text.optional(),
   image_base64: z.string().min(1).optional(),
 });
 
@@ -62,10 +58,10 @@ function imageURL(req: Request, encoded?: string) {
 export function api(db: Database.Database) {
   const router = Router();
   const repo = store(db);
+  const service = workbench(db);
   router.use(coldStart(db));
   router.post("/profiles", (req, res) => {
-    const p = emptyProfile(alias.parse(req.body).alias);
-    repo.create(p);
+    const p = service.create(alias.parse(req.body).alias);
     res.status(201).json(p);
   });
   router.get("/profiles", (_req, res) => {
@@ -103,23 +99,12 @@ export function api(db: Database.Database) {
   });
   router.post("/profiles/:id/ingest", upload, async (req, res) => {
     try {
-      const p = repo.get(z.string().parse(req.params.id));
+      const profileId = z.string().parse(req.params.id);
       const input = material.parse(req.body);
       const image = imageURL(req, input.image_base64);
       delete input.image_base64;
       if (!input.text && !image) throw new ApiError(400, "请提供文本或图片");
-      const id = crypto.randomUUID();
-      const payload = await ingest(
-        llmFor(req),
-        p,
-        input.context_tag,
-        input.source_type,
-        id,
-        input.text,
-        image,
-      );
-      repo.record(p, id, input.source_type, payload);
-      res.json(p);
+      res.json(await service.ingest(llmFor(req), profileId, input, image));
     } finally {
       req.file?.buffer.fill(0);
       delete req.file;
@@ -130,16 +115,10 @@ export function api(db: Database.Database) {
     res.json(repo.pending(req.params.id));
   });
   router.post("/profiles/:id/predict", async (req, res) => {
-    const input = z
-      .strictObject({
-        question: z.string().trim().min(1).max(1000),
-        context_tag: z.enum(allContexts).optional(),
-        axis: z.enum(axes).optional(),
-      })
-      .parse(req.body);
-    const p = repo.get(req.params.id);
-    const f = await predict(llmFor(req), p, input);
-    res.status(201).json(repo.savePredictions(p, [f])[0]);
+    const input = question.parse(req.body);
+    res
+      .status(201)
+      .json(await service.predict(llmFor(req), req.params.id, input));
   });
   router.post("/profiles/:id/predictions/batch-test", async (req, res) => {
     const { count } = z
@@ -150,29 +129,10 @@ export function api(db: Database.Database) {
     res.status(201).json({ predictions: repo.savePredictions(p, items) });
   });
   router.post("/predictions/:predictionId/calibrate", (req, res) => {
-    const input = z
-      .strictObject({
-        profile_id: z.string().min(1).optional(),
-        root_cause: z
-          .enum([
-            "stereotype_overfit",
-            "single_context_bias",
-            "beauty_filter_noise",
-            "blind_spot_violation",
-          ])
-          .optional(),
-        actual_answer: z.string().trim().min(1).max(2000),
-        score: z.union([z.literal(0), z.literal(0.5), z.literal(1)]),
-      })
+    const { profile_id, ...input } = grading
+      .extend({ profile_id: z.string().min(1).optional() })
       .parse(req.body);
-    const { profile_id, root_cause, ...feedback } = input;
-    res.json(
-      repo.feedback(
-        req.params.predictionId,
-        root_cause ? { ...feedback, root_cause } : feedback,
-        profile_id,
-      ),
-    );
+    res.json(service.calibrate(req.params.predictionId, input, profile_id));
   });
   return router;
 }

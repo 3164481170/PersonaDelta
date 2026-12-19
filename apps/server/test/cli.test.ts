@@ -39,12 +39,22 @@ for (const mode of ["db", "api-url"]) {
       const other = emptyProfile("另一档案");
       repo.create(p);
       repo.create(other);
+      const tokenFile = join(dir, "admin-token");
+      if (mode === "api-url") {
+        const saved = { ...process.env };
+        t.after(() => {
+          process.env = saved;
+        });
+        process.env.ADMIN_TOKEN = "cli-test";
+        writeFileSync(tokenFile, "cli-test\n", { mode: 0o600 });
+      }
       const url = await listen(t, createServer(createApp(db)));
       const invoke = async (...args: string[]) => {
         const { stdout, stderr } = await run("python3", [
           script,
           "--" + mode,
           mode === "db" ? file : url,
+          ...(mode === "api-url" ? ["--admin-token-file", tokenFile] : []),
           ...args,
         ]);
         assert.equal(stderr, "");

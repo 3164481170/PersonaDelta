@@ -1,18 +1,12 @@
-import { randomBytes } from "node:crypto";
+import { workbench, quizOptions, probeOptions } from "../services/workbench.js";
 import { Router } from "express";
 import type Database from "better-sqlite3";
 import { z } from "zod";
 import { ApiError, llmFor, type Complete } from "../services/llm.js";
 import { store } from "../services/store.js";
-import {
-  compact,
-  contexts,
-  markColdGaps,
-  mergeAxes,
-} from "../services/profile.js";
+import { contexts, markColdGaps, mergeAxes } from "../services/profile.js";
 import {
   firstQuestions,
-  defaultTitle,
   subtitle,
   scoreRound1,
   readAnswers,
@@ -21,7 +15,6 @@ import {
   mergeQuiz,
   observations,
   distinctAxes,
-  publicText,
   type Analysis,
   type Question,
 } from "../services/quizEngine.js";
@@ -71,8 +64,9 @@ export function guestQuiz(db: Database.Database) {
     });
   });
 
-  router.post("/:shareCode/:step", async (req, res) => {
+  router.post("/:shareCode/:step", async (req, res, next) => {
     const { shareCode, step } = req.params;
+    if (step !== "round1" && step !== "round2") return next();
     const { session, previous, profileId } = load(shareCode);
     if (step !== "round" + session.round || busy.has(shareCode))
       throw changed();
@@ -152,51 +146,15 @@ const probe = z.strictObject({
 export function coldStart(db: Database.Database) {
   const router = Router();
   const repo = store(db);
-  router.use("/quiz", guestQuiz(db));
-  router.post("/profiles/:id/quiz/create", (req, res) => {
-    const { title } = z
-      .strictObject({ title: publicText.default(defaultTitle) })
-      .parse(req.body ?? {});
-    const p = repo.get(req.params.id);
-    const shareCode = randomBytes(12).toString("base64url");
-    db.prepare(
-      "INSERT INTO quiz_sessions(id,profile_id,answers) VALUES (?,?,?)",
-    ).run(shareCode, p.id, JSON.stringify({ title, round: 1 }));
-    res.status(201).json({ shareCode, title });
-  });
 
+  const service = workbench(db);
+  router.post("/profiles/:id/quiz/create", (req, res) => {
+    const { title } = quizOptions.parse(req.body ?? {});
+    res.status(201).json(service.createQuiz(req.params.id, title));
+  });
   router.post("/profiles/:id/probes/generate", async (req, res) => {
-    const { count } = z
-      .strictObject({ count: z.number().int().min(5).max(8).default(6) })
-      .parse(req.body ?? {});
-    const p = repo.get(req.params.id);
-    const gaps = p.blind_spots;
-    const targets = [
-      ...gaps.missing_contexts,
-      ...gaps.low_confidence_axes,
-      ...(gaps.uncovered ?? []),
-    ];
-    const result = await llmFor(req)(
-      "围绕 targets 生成不同角度的日常聊天破冰问句。每句是自然、轻松、无评判、可跳过的小场景，不带分析术语，不索取身份信息。",
-      {
-        targets: targets.length
-          ? targets
-          : [
-              "社交电量",
-              "个人边界",
-              "情绪表达",
-              "冲突沟通",
-              "审美取舍",
-              "相处节奏",
-            ],
-        profile: compact(p),
-        count,
-      },
-      z.object({ probes: z.array(publicText).length(count) }),
-      undefined,
-      (r) => new Set(r.probes).size === count,
-    );
-    res.json(result);
+    const { count } = probeOptions.parse(req.body ?? {});
+    res.json(await service.probes(llmFor(req), req.params.id, count));
   });
 
   async function collect(

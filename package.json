@@ -16,7 +16,8 @@
     "dev:server": "npm run dev -w apps/server",
     "dev:web": "npm run dev -w apps/web",
     "dev": "concurrently --kill-others --names server,web \"npm run dev:server\" \"npm run dev:web\"",
-    "check:schema": "node scripts/schema.mjs"
+    "check:schema": "node scripts/schema.mjs",
+    "mcp:stdio": "npm run --silent mcp:stdio -w apps/server"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

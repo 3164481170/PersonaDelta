@@ -52,6 +52,34 @@ export class ApiError extends Error {
     super(message);
   }
 }
+export const adminKey = "personadelta.adminToken";
+export const lockEvent = "personadelta:lock";
+export function lock() {
+  try {
+    localStorage.removeItem(adminKey);
+  } finally {
+    window.dispatchEvent(new Event(lockEvent));
+  }
+}
+export async function authStatus(token = localStorage.getItem(adminKey) ?? "") {
+  const headers = new Headers();
+  if (token) headers.set("x-admin-token", token);
+  const response = await fetch("/api/auth/status", {
+    headers,
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(12000),
+  });
+  if (!response.ok) throw Error();
+  const state = await response.json();
+  if (
+    typeof state?.authEnabled !== "boolean" ||
+    typeof state?.authenticated !== "boolean"
+  )
+    throw Error();
+  return state as { authEnabled: boolean; authenticated: boolean };
+}
+
 export async function api<T>(
   path: string,
   body?: unknown,
@@ -60,6 +88,8 @@ export async function api<T>(
 ): Promise<T> {
   const headers = new Headers();
   const guest = path.startsWith("/quiz/");
+  const admin = guest ? null : localStorage.getItem(adminKey);
+  if (admin) headers.set("x-admin-token", admin);
   if (!guest) {
     const { base, key, model } = config ?? settings();
     validate({ base, key, model });
@@ -84,6 +114,10 @@ export async function api<T>(
   }).catch(() => {
     throw new Error("请求超时或无法连接服务，请检查网络后重试。");
   });
+  if (response.status === 401 && !guest) {
+    if (localStorage.getItem(adminKey) === admin) lock();
+    throw new ApiError(401, "请重新解锁工作台");
+  }
   if (response.status === 204) return undefined as T;
   const result = await response.json().catch(() => null);
   if (!response.ok || result === null)
