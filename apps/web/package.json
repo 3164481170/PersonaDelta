@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@personadelta/shared": "*",
+    "lucide-react": "^1.94.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },

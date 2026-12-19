@@ -272,3 +272,30 @@ test("reject verbatim material and malformed structured features before persiste
   );
   assert.equal(db.prepare("SELECT version FROM profiles").pluck().get(), 1);
 });
+
+test("workbench summaries match detail and the pending queue survives reload until calibration", async (t) => {
+  const { request, path, replies } = await setup(t);
+  const get = (url: string) => request(url, {}, 200, {}, "GET");
+  const [empty] = await get("/profiles");
+  assert.equal(empty.hit_rate, null);
+  assert.equal(empty.blind_count, 11);
+  assert.equal("document" in empty, false);
+  replies.push(delta, forecast);
+  await request(path + "/ingest", material);
+  const f = await request(
+    path + "/predict",
+    { question: "好友临时取消行程怎么办？" },
+    201,
+  );
+  assert.deepEqual(await get(path + "/predictions"), [f]);
+  await request("/predictions/" + f.id + "/calibrate", {
+    actual_answer: "先确认",
+    score: 0.5,
+  });
+  assert.deepEqual(await get(path + "/predictions"), []);
+  const [summary] = await get("/profiles");
+  assert.equal(summary.blind_count, 9);
+  assert.equal(summary.hit_rate, 0.5);
+  assert.equal(summary.high_confidence_hit_rate, 0.5);
+  assert.equal(summary.total, 1);
+});

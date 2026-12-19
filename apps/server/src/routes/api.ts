@@ -116,6 +116,9 @@ export function api(db: Database.Database) {
       req.body = undefined;
     }
   });
+  router.get("/profiles/:id/predictions", (req, res) => {
+    res.json(repo.pending(req.params.id));
+  });
   router.post("/profiles/:id/predict", async (req, res) => {
     const input = z
       .strictObject({
@@ -153,12 +156,10 @@ export const errors: ErrorRequestHandler = (err, _req, res, _next) => {
   if (err instanceof ApiError)
     res.status(err.status).json({ error: err.message });
   else if (err instanceof z.ZodError)
-    res
-      .status(400)
-      .json({
-        error: "参数无效",
-        fields: err.issues.map((i) => i.path.join(".")),
-      });
+    res.status(400).json({
+      error: "参数无效",
+      fields: err.issues.map((i) => i.path.join(".")),
+    });
   else if (err?.status === 413 || err?.code === "LIMIT_FILE_SIZE")
     res.status(413).json({ error: "请求体过大" });
   else if (err instanceof multer.MulterError || err?.status === 400)

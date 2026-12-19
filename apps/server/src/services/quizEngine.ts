@@ -105,7 +105,7 @@ const privatePhrases = [
 ].map(normalize);
 
 const internal =
-  /[<>_]|masking|防御|防卫|盲区|美颜|滤镜|面具|伪装|表里|反证|探测|受试者|维度|评分|分析结果|隐藏指数|置信度|权重|防备度|人格分型|defen[sc]e|axis|traits|blindspot|profile|weight|filter|score|flag|rule|hint|analysis/i;
+  /[<>_]|masking|防御|防卫|盲区|美颜|滤镜|面具|伪装|表里|反证|探测|受试者|维度|评分|识微|personadelta|画像|侧写|分析|隐藏指数|置信度|权重|防备度|人格分型|defen[sc]e|axis|traits|blindspot|profile|weight|filter|score|flag|rule|hint|analysis/i;
 export const publicText = feature.refine((s) => {
   const clean = normalize(s);
   return (

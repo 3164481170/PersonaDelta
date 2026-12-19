@@ -26,15 +26,14 @@ export function store(db: Database.Database) {
     return p;
   }
 
+  const metrics = `
+    count(*) AS total, avg(score) AS hit_rate,
+    count(*) FILTER (WHERE json_extract(details,'$.confidence')='high') AS high_confidence_total,
+    avg(score) FILTER (WHERE json_extract(details,'$.confidence')='high') AS high_confidence_hit_rate`;
   function stats(id: string) {
     return db
       .prepare(
-        `
-      SELECT count(*) AS total, avg(score) AS hit_rate,
-        count(*) FILTER (WHERE json_extract(details,'$.confidence')='high') AS high_confidence_total,
-        avg(score) FILTER (WHERE json_extract(details,'$.confidence')='high') AS high_confidence_hit_rate
-      FROM predictions WHERE profile_id=? AND score IS NOT NULL
-    `,
+        `SELECT ${metrics} FROM predictions WHERE profile_id=? AND score IS NOT NULL`,
       )
       .get(id);
   }
@@ -61,9 +60,28 @@ export function store(db: Database.Database) {
     list() {
       return db
         .prepare(
-          "SELECT id,alias,version,updated_at FROM profiles ORDER BY updated_at DESC",
+          `
+        SELECT p.id,p.alias,p.version,p.updated_at,
+          json_array_length(p.document,'$.blind_spots.missing_contexts') +
+          json_array_length(p.document,'$.blind_spots.low_confidence_axes') +
+          coalesce(json_array_length(p.document,'$.blind_spots.uncovered'),0) AS blind_count,
+          coalesce(s.total,0) AS total,s.hit_rate,
+          coalesce(s.high_confidence_total,0) AS high_confidence_total,s.high_confidence_hit_rate
+        FROM profiles p LEFT JOIN (
+          SELECT profile_id,${metrics} FROM predictions WHERE score IS NOT NULL GROUP BY profile_id
+        ) s ON p.id=s.profile_id ORDER BY p.updated_at DESC
+      `,
         )
         .all();
+    },
+    pending(id: string) {
+      get(id);
+      const rows = db
+        .prepare(
+          "SELECT id,details FROM predictions WHERE profile_id=? AND score IS NULL AND details IS NOT NULL ORDER BY rowid DESC",
+        )
+        .all(id) as { id: string; details: string }[];
+      return rows.map(({ id, details }) => ({ id, ...JSON.parse(details) }));
     },
     remove(id: string) {
       if (!db.prepare("DELETE FROM profiles WHERE id=?").run(id).changes)

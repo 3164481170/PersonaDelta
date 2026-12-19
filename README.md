@@ -1,6 +1,6 @@
 # PersonaDelta
 
-自托管人物画像工作台。Round 3 提供两段式问卷、聊天破冰、观察代答、场景录入、增量画像、预测与校准 API。前端和 Skill 仍是占位。
+自托管人物画像工作台。Round 4 提供响应式工作台、两段式独立问卷、聊天破冰、观察代答、场景录入、增量画像、预测与校准。Skill 仍是占位。
 
 ## 本地运行
 
@@ -22,6 +22,14 @@ npm run dev:web
 前端默认地址为 http://localhost:5173 。后端仅监听本机回环地址，默认端口为 3001。
 运行 `curl http://127.0.0.1:3001/api/health`，数据库可读时返回 HTTP 200 和 `{"status":"ok"}`，查询失败时返回 HTTP 503。
 
+## 工作台和手机问卷
+
+开发服务器将 `/api` 代理到 `http://127.0.0.1:3001`。后端端口变化时，可用 `API_TARGET=http://127.0.0.1:3005 npm run dev:web`。模型设置支持测试未保存的配置，修改服务地址会清空密钥输入。Ollama 地址由后端访问。问卷始终使用服务端默认配置。
+
+- 工作台首页为 `/`，档案页为 `/profiles/:id`，支持通过地址栏片段 `#view`、`#input`、`#lab`、`#json` 定位。待校准题目保存在数据库，尚未提交的表单内容仅保留在当前页面。
+- 生产环境把 `apps/web/dist` 作为静态根目录。先将管理站点的 `/api/` 转发至管理端，其他页面路径回退到 `index.html`。仅在受保护的网络或身份认证后开放管理站点。为图片上传和模型延迟配置足够的代理请求体限制与超时。
+- 访客链接默认使用当前站点地址。本机 localhost 地址不能直接在另一台手机打开。跨设备分享时，建议构建前设置 `VITE_QUIZ_ORIGIN=https://quiz.example.com`，将相同静态文件发布到独立 HTTPS 域名，路由 `/q/:shareCode` 回退到 `index.html`，仅允许静态资源和问卷页，并仅将 `/api/quiz/` 转发到 QUIZ_PORT。其他 API 一律拒绝。切勿将开发服务器直接暴露给访客。
+
 ## 检查与构建
 
 ```sh
@@ -42,7 +50,7 @@ npm start -w apps/server
 
 ## 隐私
 
-数据库未加密。请保护主机、数据目录与备份，勿将其放入静态站点。密钥仅放在服务端环境中，切勿使用 VITE_ 前缀。
+数据库未加密。请保护主机、数据目录与备份，勿将其放入静态站点。默认密钥放在服务端环境中，切勿使用 VITE_ 前缀。可选的 BYOK 设置以明文写入当前浏览器 localStorage，仅在可信设备使用。切回“服务端默认”并保存即可清除本机密钥。
 Git 默认忽略环境文件、数据库、上传目录和 JSON 文件，仅放行指定工程文件及空值环境模板。
 不要把人物资料写入放行文件、测试或文档。忽略规则无法阻止强制添加或已跟踪文件变更，提交前请检查 `git status` 和 `git diff --cached`。
 
@@ -60,11 +68,12 @@ Git 默认忽略环境文件、数据库、上传目录和 JSON 文件，仅放�
 | --- | --- |
 | POST /llm/test | 空对象，成功返回 `{"ok":true}` |
 | POST /profiles | `{"alias":"测试对象"}`，返回初始画像 |
-| GET /profiles | 返回人物摘要列表 |
+| GET /profiles | 返回人物摘要列表，含 blind_count 和命中率统计 |
 | GET /profiles/:id | 返回画像及额外的 `stats`，导出标准画像时需移除此字段 |
 | PATCH /profiles/:id | `{"alias":"新别名"}`，只允许改名 |
 | DELETE /profiles/:id | 级联删除，返回 204 |
 | POST /profiles/:id/ingest | `{"context_tag":"close_friend","source_type":"chat_log","text":"合成素材"}`，返回更新后画像 |
+| GET /profiles/:id/predictions | 返回未校准预测，按最近生成排序 |
 | POST /profiles/:id/predict | `{"question":"好友临时取消旅行时会怎么回复？","context_tag":"close_friend","axis":"communication_style"}`，仅 question 必填 |
 | POST /profiles/:id/predictions/batch-test | `{"count":5}`，默认 5，允许 5 到 10，返回 predictions 数组 |
 | POST /predictions/:predictionId/calibrate | `{"actual_answer":"先发短句确认","score":0.5}`，返回 profile、anchor、stats |
@@ -92,7 +101,7 @@ Git 默认忽略环境文件、数据库、上传目录和 JSON 文件，仅放�
 4. `POST /api/quiz/:shareCode/round2` 示例为 `{"answers":{"q7":"B","q8":"C","q9":"A"}}`。访客只得到 `card` 的 title、recharge、comfort。模型从正向文案中选择组合。内部分析和原始作答保存在本地 SQLite，只有管理端画像包含 quiz_summary。问卷不接收访客的模型配置，使用服务器默认模型。
 5. 缺题或非法选项返回 400，已完成或越序返回 409，模型结果无法通过校验时返回 502，可重试本轮。完成状态与画像更新在同一事务提交。
 
-**对外部署**时可设置 `QUIZ_PORT=3002` 并重启后端，使用 HTTPS 反向代理仅转发到该回环端口。该端口只挂载访客问卷 API。默认不启动此端口。本轮提供 H5 所需的 JSON API，尚未提供答题页面。不要公开管理端 PORT、数据库或题库文件，避免在访问日志中留存分享码。
+**对外部署**时可设置 `QUIZ_PORT=3002` 并重启后端，使用 HTTPS 反向代理仅转发到该回环端口。该端口只挂载访客问卷 API。默认不启动此端口。访客站点需部署前端静态文件并为 /q/ 路径配置回退。不要公开管理端 PORT、数据库或题库文件，避免在访问日志中留存分享码。
 
 ### B · 自然破冰
 
