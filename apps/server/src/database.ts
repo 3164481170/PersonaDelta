@@ -56,7 +56,17 @@ export function openDatabase(filename: string) {
   const db = new Database(filename);
   try {
     db.pragma("foreign_keys = ON");
-    db.transaction(() => db.exec(schema))();
+    db.transaction(() => {
+      db.exec(schema);
+      const columns = db.pragma("table_info(predictions)") as {
+        name: string;
+      }[];
+      if (!columns.some((column) => column.name === "details")) {
+        db.exec(
+          "ALTER TABLE predictions ADD COLUMN details TEXT CHECK (details IS NULL OR json_valid(details))",
+        );
+      }
+    }).immediate();
     return db;
   } catch (error) {
     db.close();
