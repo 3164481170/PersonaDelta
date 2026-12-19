@@ -1,0 +1,413 @@
+{
+  "schema_version": "1.0.0",
+  "quiz_id": "cold_start_orthogonal_v1",
+  "public_title_default": "微习惯与社交电量小测",
+  "public_subtitle_default": "6 个日常小场景，测测你的真实舒适区与隐形充电方式",
+  "source_type": "self_quiz",
+  "base_weight": 0.6,
+  "axes_catalog": {
+    "social_battery": "社交电量与外向度（0=极度内倾挑人，100=高外向爱热闹）",
+    "boundary_strictness": "个人边界硬度（0=随性无防备，100=高防御高门槛）",
+    "emotional_openness": "情绪外泄与倾诉倾向（0=高度独处内化，100=即时外泄求共鸣）",
+    "conflict_directness": "冲突对抗直接度（0=体面冷抽离/回避，100=当场直球硬刚）",
+    "aesthetic_emotion_weight": "审美与情绪价值权重（0=纯实用参数党，100=强颜值与氛围驱动）",
+    "intimacy_caution": "亲密关系慢热与防备度（0=直球快速推进，100=长周期观察与低容错）",
+    "masking_index": "表里反差与社交面具度（0=表里一致藏不住，100=极强内外分区与反差）"
+  },
+  "questions": [
+    {
+      "id": "q1_social_boundary",
+      "order": 1,
+      "axis_target": "social_battery",
+      "secondary_axis": "boundary_strictness",
+      "anti_filter_note": "用低道德压力的临时邀约场景替代内向/外向自评，四个选项均合理化，防止受试者出于礼貌强选合群选项。",
+      "prompt": "周五刚结束忙碌回到家瘫着，一个平时关系还行但不算死党的朋友突然发消息：“我正好在你附近，半小时后出来吃个饭顺便逛逛？”你的第一反应更接近：",
+      "options": [
+        {
+          "key": "A",
+          "label": "心里瞬间有点抗拒，觉得太赶了没做好出门准备，会迅速想个客气体面的理由推掉，说下次提前约",
+          "axis_deltas": {
+            "social_battery": -25,
+            "boundary_strictness": 25,
+            "masking_index": 10
+          },
+          "traits": ["high_prep_cost", "anti_surprise_invite", "polite_decline"],
+          "defense_signal": "排斥打乱个人节奏的突袭邀约，拒绝时极度注重体面",
+          "disambiguation_hint": "探测她在面对极熟死党或喜欢的人临时约时，这条防线是否会彻底松动（测内外圈差值）"
+        },
+        {
+          "key": "B",
+          "label": "先纠结几分钟，其实更想宅着，但如果对方语气很热情、怕扫对方兴，可能会硬着头皮收拾出门",
+          "axis_deltas": {
+            "social_battery": -10,
+            "boundary_strictness": -5,
+            "masking_index": 15
+          },
+          "traits": ["people_pleasing_tendency", "passive_drain", "conflict_averse"],
+          "defense_signal": "容易为维持氛围委屈自己，事后社交耗电明显",
+          "disambiguation_hint": "探测她硬着头皮迎合之后，是默默消化疲惫还是会在心里给对方扣分"
+        },
+        {
+          "key": "C",
+          "label": "看当下状态和那家店馋不馋，如果刚好无聊，换件衣服就冲，临时起意反而比提前做计划有意思",
+          "axis_deltas": {
+            "social_battery": 10,
+            "boundary_strictness": -10,
+            "aesthetic_emotion_weight": 5
+          },
+          "traits": ["spontaneous", "mood_driven", "low_prep_cost"],
+          "defense_signal": "低计划束缚，行动高度依赖即时兴致与体验感",
+          "disambiguation_hint": "探测她是偏随性享乐（P/S）还是仅在低压力熟人圈里才说走就走"
+        },
+        {
+          "key": "D",
+          "label": "挺开心的，有人喊就去，还会顺嘴问一句还有没有别人一起，人多热闹点更有意思",
+          "axis_deltas": {
+            "social_battery": 30,
+            "boundary_strictness": -20,
+            "masking_index": -10
+          },
+          "traits": ["extroverted_recharge", "group_friendly", "low_social_friction"],
+          "defense_signal": "通过群体互动回血，对临时社交几乎无心理门槛",
+          "disambiguation_hint": "探测她在大群和私聊里是否同样高频活跃，排除“假性社牛”"
+        }
+      ]
+    },
+    {
+      "id": "q2_emotion_digest",
+      "order": 2,
+      "axis_target": "emotional_openness",
+      "secondary_axis": "masking_index",
+      "anti_filter_note": "刻意将事件降级为“心里很堵的小事”，避免受试者代入极端危机场景；将独处和倾诉都包装成健康习惯。",
+      "prompt": "遇到一件让你心里特别堵、挺委屈的小事（还没到天塌下来的程度），接下来两三个小时你通常会怎么度过？",
+      "options": [
+        {
+          "key": "A",
+          "label": "表面基本看不出异常，找借口安静一阵，自己戴耳机听歌、刷手机或睡一觉，缓过来前谁也不想理",
+          "axis_deltas": {
+            "emotional_openness": -30,
+            "boundary_strictness": 15,
+            "masking_index": 20
+          },
+          "traits": ["self_soothing", "vulnerability_shield", "silent_recovery"],
+          "defense_signal": "极度不愿在情绪低谷期示弱，习惯靠独处隔绝外界自我消化",
+          "disambiguation_hint": "探测如果亲密伴侣追问“你怎么了”，她会觉得被关心还是觉得有压力、想岔开话题"
+        },
+        {
+          "key": "B",
+          "label": "可能会发条模糊的动态，或找最信得过的一两个人用开玩笑的口吻轻描淡写提两句，但不爱把气氛搞沉重",
+          "axis_deltas": {
+            "emotional_openness": -5,
+            "masking_index": 20,
+            "social_battery": -5
+          },
+          "traits": ["masked_venting", "selective_trust", "humor_deflection"],
+          "defense_signal": "渴望被敏锐接住，但习惯用轻快玩笑包裹真实委屈",
+          "disambiguation_hint": "探测当对方没听懂她玩笑背后的委屈时，她是直接点破还是立刻缩回壳里"
+        },
+        {
+          "key": "C",
+          "label": "立刻找铁杆朋友语音或疯狂打字倒苦水，必须把委屈完整说出来、得到对方明确站队安慰才顺气",
+          "axis_deltas": {
+            "emotional_openness": 30,
+            "social_battery": 10,
+            "masking_index": -15
+          },
+          "traits": ["external_processing", "empathy_seeking", "direct_expression"],
+          "defense_signal": "高度依赖即时共情与情绪回声，最忌讳倾诉时对方讲道理",
+          "disambiguation_hint": "探测她倾诉时更需要无条件站队安抚，还是允许亲近的人给理性建议"
+        },
+        {
+          "key": "D",
+          "label": "先强制把情绪放一边，去干点实在的事（比如吃顿好的、整理房间或直接想解决办法），觉得光难过没用",
+          "axis_deltas": {
+            "emotional_openness": -15,
+            "aesthetic_emotion_weight": -15,
+            "conflict_directness": 10
+          },
+          "traits": ["action_diversion", "pragmatic_coping", "rational_compartmentalization"],
+          "defense_signal": "偏向用行动控制感对冲无力感，对空洞安慰无感",
+          "disambiguation_hint": "探测她是真的情绪钝感型，还是仅用忙碌压抑情绪、深夜才容易反扑"
+        }
+      ]
+    },
+    {
+      "id": "q3_conflict_offense",
+      "order": 3,
+      "axis_target": "conflict_directness",
+      "secondary_axis": "boundary_strictness",
+      "anti_filter_note": "踩雷玩笑是高频微冒犯，最容易暴露“表面客气 vs 暗中拉黑”的真实防御脚本。",
+      "prompt": "聊天或小聚时，一个不算特别熟的人开了个自以为幽默、但其实刚好戳到你痛点或雷点的玩笑，你当场最可能怎么接？",
+      "options": [
+        {
+          "key": "A",
+          "label": "脸上还是笑笑打个哈哈顺手把话岔开，场面绝不弄僵，但心里直接把这人扣分拉黑，以后慢慢冷处理",
+          "axis_deltas": {
+            "conflict_directness": -25,
+            "boundary_strictness": 25,
+            "masking_index": 25
+          },
+          "traits": ["graceful_exit", "silent_cutoff", "face_saving"],
+          "defense_signal": "外柔内冷的经典冷抽离防御，绝不撕破脸但心理降权不可逆",
+          "disambiguation_hint": "探测如果是已经产生好感的人踩到这类雷点，她是否也会直接静默下头而不给解释机会"
+        },
+        {
+          "key": "B",
+          "label": "当场有点愣住或笑得有点勉强，随便敷衍过去，但事后越想越憋屈，会在脑子里反复复盘刚才该怎么回怼",
+          "axis_deltas": {
+            "conflict_directness": -20,
+            "emotional_openness": -10,
+            "intimacy_caution": 15
+          },
+          "traits": ["delayed_rumination", "high_sensitivity", "non_confrontational"],
+          "defense_signal": "现场冻结反应明显，高内耗且容易积攒隐性委屈",
+          "disambiguation_hint": "探测这种委屈积攒到一定程度后，她会爆发一次还是突然断联消失"
+        },
+        {
+          "key": "C",
+          "label": "表情稍微收一收，用半开玩笑带点刺的话当场顶回去一句，让对方自己意识到这话说得不合适",
+          "axis_deltas": {
+            "conflict_directness": 15,
+            "boundary_strictness": 15,
+            "masking_index": 5
+          },
+          "traits": ["witty_pushback", "assertive_humor", "quick_reflex"],
+          "defense_signal": "兼具边界意识与语言掌控力，会用体面反击立规矩",
+          "disambiguation_hint": "探测这种带刺反击是面对所有人的常态，还是只在安全场合才敢亮刺"
+        },
+        {
+          "key": "D",
+          "label": "不太惯着，直接明确说“这玩笑不好笑”或当场冷脸结束对话，觉得没必要委屈自己维持表面和平",
+          "axis_deltas": {
+            "conflict_directness": 30,
+            "boundary_strictness": 20,
+            "masking_index": -25
+          },
+          "traits": ["direct_confrontation", "low_masking", "clear_boundary"],
+          "defense_signal": "极低情绪内耗，底线外置且敢于正面冲突",
+          "disambiguation_hint": "探测她在亲密关系吵架时是否同样直接摊牌、最反感冷暴力"
+        }
+      ]
+    },
+    {
+      "id": "q4_aesthetic_decision",
+      "order": 4,
+      "axis_target": "aesthetic_emotion_weight",
+      "secondary_axis": "intimacy_caution",
+      "anti_filter_note": "聚焦低客单价日常用品，排除收入水平变量，精准切出“颜值情绪价值 vs 纠结权衡 vs 实用参数”。",
+      "prompt": "想买一个天天要用的日常小物件（比如水杯、手机壳或随身小包），刷购物软件时下面哪种最容易让你下单？",
+      "options": [
+        {
+          "key": "A",
+          "label": "第一眼颜值、配色和质感直接戳中审美，哪怕贵一点、实用性稍弱，也愿意为“看着心情好”买单",
+          "axis_deltas": {
+            "aesthetic_emotion_weight": 30,
+            "intimacy_caution": -5
+          },
+          "traits": ["aesthetic_first", "emotional_value_buyer", "visual_sensitive"],
+          "defense_signal": "对视觉质感、氛围感与仪式感高度敏感，送礼和互动极忌粗糙敷衍",
+          "disambiguation_hint": "探测她在挑人或聊天时，是不是同样把第一眼眼缘和整体氛围感排在硬条件前面"
+        },
+        {
+          "key": "B",
+          "label": "颜值必须过关，同时还要翻评价和细节图，经常加一购物车好看的款式反复对比纠结半天",
+          "axis_deltas": {
+            "aesthetic_emotion_weight": 15,
+            "intimacy_caution": 15
+          },
+          "traits": ["aesthetic_threshold", "deliberate_weighing", "regret_averse"],
+          "defense_signal": "既要审美体面又要稳妥不踩雷，决策慢热、反感被催促做选择",
+          "disambiguation_hint": "探测她在面对纠结选项时，是希望有人果断帮她兜底拿主意，还是讨厌别人替她决定"
+        },
+        {
+          "key": "C",
+          "label": "先按预算筛一圈，重点看材质参数、耐用度和差评区，长得过得去就行，好用划算最重要",
+          "axis_deltas": {
+            "aesthetic_emotion_weight": -30,
+            "intimacy_caution": 10
+          },
+          "traits": ["pragmatic_optimizer", "spec_driven", "value_focused"],
+          "defense_signal": "决策偏理性务实，对华而不实的套路和画大饼天然免疫",
+          "disambiguation_hint": "探测她在情感互动里是否同样看重实际行动落地，轻视纯口头甜言蜜语"
+        },
+        {
+          "key": "D",
+          "label": "刷到某个有意思的设计、梗或者朋友安利，刚好戳中当下兴致就直接买了，不太爱花半小时货比三家",
+          "axis_deltas": {
+            "aesthetic_emotion_weight": 15,
+            "intimacy_caution": -15,
+            "social_battery": 10
+          },
+          "traits": ["novelty_driven", "impulse_friendly", "low_decision_fatigue"],
+          "defense_signal": "容易被新鲜感、有趣灵魂和即时氛围点燃兴趣",
+          "disambiguation_hint": "探测她的新鲜感持续周期长不长，属于慢热长情还是三分钟热度"
+        }
+      ]
+    },
+    {
+      "id": "q5_intimacy_pacing",
+      "order": 5,
+      "axis_target": "intimacy_caution",
+      "secondary_axis": "boundary_strictness",
+      "anti_filter_note": "设定前提为“对方已合眼缘”，排除因不喜欢导致的冷淡，只测量推进过程中的安全感机制。",
+      "prompt": "刚认识一个第一印象和聊得来程度都挺合眼缘的人，对方明显对你很有好感、推进得比较积极，你内心的真实节奏更像：",
+      "options": [
+        {
+          "key": "A",
+          "label": "表面配合聊得挺舒服，心里其实会暗中观察细节；一旦对方步步紧逼、急着定关系或显得油腻，反而瞬间想后退",
+          "axis_deltas": {
+            "intimacy_caution": 30,
+            "boundary_strictness": 20,
+            "masking_index": 15
+          },
+          "traits": ["slow_burn_observer", "pressure_averse", "detail_auditor"],
+          "defense_signal": "极度反感推进压迫感，必须把掌控权和安全距离握在手里",
+          "disambiguation_hint": "探测最容易让她彻底卸下防备的是长期稳定陪伴，还是对方精准接住她一次情绪低谷"
+        },
+        {
+          "key": "B",
+          "label": "心里其实挺雀跃、脑子里已经脑补了不少互动，但嘴上还是习惯端着点，希望对方稳稳地、带点偏爱地引导节奏",
+          "axis_deltas": {
+            "intimacy_caution": 15,
+            "aesthetic_emotion_weight": 15,
+            "masking_index": 20
+          },
+          "traits": ["inner_warm_outer_shy", "receptive_to_gentle_lead", "fantasy_rich"],
+          "defense_signal": "典型脑内热、行动慢，极吃“稳重主导+明确偏爱”而非生硬施压",
+          "disambiguation_hint": "探测她在熟络之后是否会从被动试探反转为极度黏人、高情绪依赖"
+        },
+        {
+          "key": "C",
+          "label": "只要聊天同频、待着不尴尬，就顺其自然跟着感觉走，不太会刻意拉长考察期，喜欢也会大方表现出来",
+          "axis_deltas": {
+            "intimacy_caution": -25,
+            "emotional_openness": 15,
+            "masking_index": -15
+          },
+          "traits": ["vibe_driven", "direct_affection", "low_guard"],
+          "defense_signal": "低防御直球型，重当下同频感，拖太久不推进反而容易冷掉",
+          "disambiguation_hint": "探测她快速投入后，对安全感和占有欲的需求是否会突然升高"
+        },
+        {
+          "key": "D",
+          "label": "先看现实层面的核心条件和三观合不合，觉得靠谱就直接约线下见面验证，不太喜欢在手机上猜来猜去",
+          "axis_deltas": {
+            "intimacy_caution": 5,
+            "aesthetic_emotion_weight": -15,
+            "conflict_directness": 15
+          },
+          "traits": ["reality_checker", "efficient_dater", "anti_ambiguity"],
+          "defense_signal": "厌恶拉扯暧昧，偏好清晰高效的现实互动与明确态度",
+          "disambiguation_hint": "探测她对“线上很会聊但线下略木讷”的容忍度有多高"
+        }
+      ]
+    },
+    {
+      "id": "q6_masking_probe",
+      "order": 6,
+      "axis_target": "masking_index",
+      "secondary_axis": "social_battery",
+      "anti_filter_note": "用他人对自己的第一印象作为投射镜，温和诱发“对外人设”与“真实内核”的落差认知。",
+      "prompt": "如果一个刚认识不久的朋友夸你：“你平时看着好随和/好文静呀，感觉脾气特别好”，你心里最真实的 OS 往往是：",
+      "options": [
+        {
+          "key": "A",
+          "label": "“哈哈那是因为咱俩还不熟”，其实熟了之后吐槽欲、脑洞或者反差感都挺强，只是习惯对外保持分寸",
+          "axis_deltas": {
+            "masking_index": 30,
+            "boundary_strictness": 15,
+            "social_battery": -10
+          },
+          "traits": ["high_context_delta", "inner_outer_split", "selective_unmasking"],
+          "defense_signal": "高度自觉的双层人格切换，生人面具与熟人真实状态反差极大",
+          "disambiguation_hint": "探测她只对极少数熟人展现的“另一面”更偏向搞笑毒舌、黏人撒娇还是暗黑脑洞"
+        },
+        {
+          "key": "B",
+          "label": "“小事确实懒得计较”，但其实心里有几条绝对不能碰的死线，一旦踩到了就会直接翻篇、不爱废话",
+          "axis_deltas": {
+            "masking_index": 20,
+            "boundary_strictness": 25,
+            "conflict_directness": -5
+          },
+          "traits": ["soft_shell_hard_core", "invisible_red_lines", "decisive_detachment"],
+          "defense_signal": "极易被误判为没脾气的软柿子，实则底线森严、零容忍越界",
+          "disambiguation_hint": "探测她最核心的不可触碰底线是“不被尊重/贬低”、“敷衍欺骗”还是“控制欲”"
+        },
+        {
+          "key": "C",
+          "label": "“其实我哪有看起来那么淡定”，表面风平浪静，心里戏特别多，经常会因为别人一个小细节想半天",
+          "axis_deltas": {
+            "masking_index": 20,
+            "emotional_openness": -15,
+            "intimacy_caution": 15
+          },
+          "traits": ["calm_surface_turbulent_mind", "high_empathy_radar", "overthinking"],
+          "defense_signal": "情绪雷达极敏锐但习惯压抑外显，极度依赖高确定性的正向反馈",
+          "disambiguation_hint": "探测她内心戏爆发时，最希望对方直接给明确安抚，还是装作没发现给她留面子"
+        },
+        {
+          "key": "D",
+          "label": "“我平时差不多就是这样呀”，在熟人和生人面前反差不算特别大，高兴不高兴基本都写在脸上",
+          "axis_deltas": {
+            "masking_index": -30,
+            "emotional_openness": 15,
+            "boundary_strictness": -10
+          },
+          "traits": ["transparent_persona", "low_context_delta", "consistent_expression"],
+          "defense_signal": "表里一致性高，行为预测可直接依据日常表层表达推断",
+          "disambiguation_hint": "校验其前面题目是否存在“嘴上透明、冲突回避”的隐性美颜滤镜"
+        }
+      ]
+    }
+  ],
+  "masking_detection_rules": [
+    {
+      "rule_id": "false_transparency_filter",
+      "description": "自称表里一致（Q6=D），但在冲突或情绪题中选择极度克制/冷处理（Q3=A 或 Q2=A）",
+      "condition": {
+        "q6_masking_probe": ["D"],
+        "any_of": [
+          { "q3_conflict_offense": ["A"] },
+          { "q2_emotion_digest": ["A"] }
+        ]
+      },
+      "flag": "possible_beauty_filter",
+      "profile_note": "受试者主观认为自己透明随和，但行为脚本显示强情绪隐藏与体面冷处理，存在中高度无意识美颜滤镜。",
+      "round2_focus": "必须生成 1 道关于“熟人越界或被敷衍时是否真的会直接摊牌”的极端反证情境题。"
+    },
+    {
+      "rule_id": "velvet_iron_delta",
+      "description": "高体面冷抽离（Q3=A）叠加高内外分区/软壳硬底线（Q6=A/B）与慢热防备（Q5=A/B）",
+      "condition": {
+        "q3_conflict_offense": ["A"],
+        "q6_masking_probe": ["A", "B"],
+        "q5_intimacy_pacing": ["A", "B"]
+      },
+      "flag": "high_masking_delta",
+      "profile_note": "典型高反差型人格（外在乖巧体面、内在边界极硬且情绪细腻），跨场景 Delta 是后续建模核心。",
+      "round2_focus": "重点探测：1) 卸下防备后的熟人反差方向；2) 偏直觉脑洞（N）还是偏现实感官体验（S）。"
+    },
+    {
+      "rule_id": "people_pleaser_burnout",
+      "description": "迎合临时邀约（Q1=B）但情绪内化（Q2=A/B）且冲突时冻结内耗（Q3=B）",
+      "condition": {
+        "q1_social_boundary": ["B"],
+        "q2_emotion_digest": ["A", "B"],
+        "q3_conflict_offense": ["B"]
+      },
+      "flag": "silent_resentment_risk",
+      "profile_note": "高共情讨好倾向叠加低现场反抗能力，表面好相处但极易积累隐性委屈并在临界点突然抽离。",
+      "round2_focus": "重点探测她在什么情况下会彻底放弃维持表面和平、直接断联。"
+    }
+  ],
+  "round2_generation_hints": {
+    "question_count": 3,
+    "principles": [
+      "严格承接第 1 轮选中项的 disambiguation_hint 与命中的 masking_detection_rules，禁止重复询问已明确维度。",
+      "至少 1 题用于切分“偏精神脑洞/抽象氛围（N）”与“偏具体感官/现实体验（S）”，避免仅凭冷启动 6 题误判认知偏好。",
+      "保持与第 1 轮一致的轻松微情境迫选画风，每个选项必须同样体面、无评判感。",
+      "对外展示给受试者的结果卡片仅输出温暖、正向、有趣的表层特质（如社交充电模式、隐藏舒适区），严禁暴露 masking_index、防御机制、盲区或美颜滤镜标记。"
+    ]
+  }
+}

@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": { "types": "./index.ts" },
+    "./seed_questions.json": "./prompts/seed_questions.json",
     "./profile.schema.json": "./schemas/profile.schema.json"
   },
   "scripts": {

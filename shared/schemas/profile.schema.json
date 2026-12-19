@@ -217,6 +217,17 @@
             ]
           },
           "uniqueItems": true
+        },
+        "uncovered": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "深度亲密冲突处理",
+              "真实文字语言指纹"
+            ]
+          },
+          "uniqueItems": true
         }
       }
     },
@@ -224,6 +235,102 @@
       "type": "array",
       "items": {
         "$ref": "#/definitions/CalibratedAnchor"
+      }
+    },
+    "quiz_summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scores",
+        "flags",
+        "profile_notes",
+        "flagged_axes"
+      ],
+      "properties": {
+        "scores": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "social_battery",
+            "boundary_strictness",
+            "emotional_openness",
+            "conflict_directness",
+            "aesthetic_emotion_weight",
+            "intimacy_caution",
+            "masking_index"
+          ],
+          "properties": {
+            "social_battery": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "boundary_strictness": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "emotional_openness": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "conflict_directness": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "aesthetic_emotion_weight": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "intimacy_caution": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "masking_index": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
+          }
+        },
+        "flags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "possible_beauty_filter",
+              "high_masking_delta",
+              "silent_resentment_risk"
+            ]
+          },
+          "uniqueItems": true
+        },
+        "profile_notes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "flagged_axes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "communication_style",
+              "attachment_tendency",
+              "aesthetic_preference",
+              "decision_weights",
+              "social_energy_cost"
+            ]
+          },
+          "uniqueItems": true
+        }
       }
     }
   },

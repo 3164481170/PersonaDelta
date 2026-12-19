@@ -1,3 +1,4 @@
+import { guestQuiz } from "./routes/coldStart.js";
 import { api, errors } from "./routes/api.js";
 import express from "express";
 import type Database from "better-sqlite3";
@@ -15,5 +16,16 @@ export function createApp(db: Database.Database) {
     }
   });
   app.use("/api", express.json({ limit: "8mb" }), api(db), errors);
+  return app;
+}
+
+// Reverse proxies can expose this isolated listener without mounting the owner API.
+export function createGuestApp(db: Database.Database) {
+  const app = express();
+  app.disable("x-powered-by");
+  app.use("/api/quiz", express.json({ limit: "8kb" }), guestQuiz(db), errors);
+  app.use((_req, res) => {
+    res.sendStatus(404);
+  });
   return app;
 }

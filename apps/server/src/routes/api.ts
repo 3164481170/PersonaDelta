@@ -1,3 +1,4 @@
+import { coldStart } from "./coldStart.js";
 import { Router, type ErrorRequestHandler, type Request } from "express";
 import multer from "multer";
 import type Database from "better-sqlite3";
@@ -59,6 +60,7 @@ function imageURL(req: Request, encoded?: string) {
 export function api(db: Database.Database) {
   const router = Router();
   const repo = store(db);
+  router.use(coldStart(db));
   router.post("/profiles", (req, res) => {
     const p = emptyProfile(alias.parse(req.body).alias);
     repo.create(p);

@@ -28,15 +28,15 @@ function parseJSON(text: string): unknown {
   return JSON.parse(text.slice(start, end + 1));
 }
 
-export function llmFor(req: Request) {
-  const override = req.get("x-llm-base-url");
+export function llmFor(req?: Request) {
+  const override = req?.get("x-llm-base-url");
   const base = (override ?? process.env.LLM_BASE_URL)
     ?.trim()
     .replace(/\/+$/, "");
-  const model = (req.get("x-llm-model") ?? process.env.LLM_MODEL)?.trim();
+  const model = (req?.get("x-llm-model") ?? process.env.LLM_MODEL)?.trim();
   // Never forward the server credential to a user-selected endpoint.
   const key =
-    req.get("x-llm-api-key") ??
+    req?.get("x-llm-api-key") ??
     (override === undefined ? process.env.LLM_API_KEY : undefined);
   if (!base || !model)
     throw new ApiError(400, "缺少 LLM_BASE_URL 或 LLM_MODEL");

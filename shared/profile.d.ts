@@ -63,8 +63,25 @@ export interface Profile {
     low_confidence_axes: (
       "communication_style" | "attachment_tendency" | "aesthetic_preference" | "decision_weights" | "social_energy_cost"
     )[];
+    uncovered?: ("深度亲密冲突处理" | "真实文字语言指纹")[];
   };
   calibrated_anchors: CalibratedAnchor[];
+  quiz_summary?: {
+    scores: {
+      social_battery: number;
+      boundary_strictness: number;
+      emotional_openness: number;
+      conflict_directness: number;
+      aesthetic_emotion_weight: number;
+      intimacy_caution: number;
+      masking_index: number;
+    };
+    flags: ("possible_beauty_filter" | "high_masking_delta" | "silent_resentment_risk")[];
+    profile_notes: string[];
+    flagged_axes: (
+      "communication_style" | "attachment_tendency" | "aesthetic_preference" | "decision_weights" | "social_energy_cost"
+    )[];
+  };
 }
 export interface ContextDelta {
   context: Context;

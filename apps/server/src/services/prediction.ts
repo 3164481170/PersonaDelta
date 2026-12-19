@@ -74,7 +74,7 @@ function applyGuard(
   for (const a of axes) if (axisTerms[a].test(input)) relatedAxes.add(a);
   f.contexts = [...relatedContexts];
   f.affected_axes = [...relatedAxes];
-  const gaps = [
+  const gaps: string[] = [
     ...f.contexts.filter((c) => p.blind_spots.missing_contexts.includes(c)),
     ...f.affected_axes.filter(
       (a) =>
@@ -82,6 +82,15 @@ function applyGuard(
         p.blind_spots.low_confidence_axes.includes(a),
     ),
   ];
+  for (const gap of p.blind_spots.uncovered ?? []) {
+    if (
+      gap === "真实文字语言指纹"
+        ? /措辞|口头禅|语气词|句长|标点|打字|文字风格/.test(input)
+        : relatedContexts.has("partner") &&
+          /冲突|吵架|争吵|冷战|争执/.test(input)
+    )
+      gaps.push(gap);
+  }
   if (gaps.length || f.insufficient_evidence || stereotype.test(question)) {
     f.confidence = "low";
     f.insufficient_evidence = true;
@@ -170,6 +179,10 @@ export function calibrate(p: Profile, f: Forecast, anchor: CalibratedAnchor) {
         100,
         Math.max(0, axis.confidence + adjustment),
       );
+      if (anchor.score !== 1 && axis.evidence.every((e) => e.weight <= 0.6)) {
+        // Do not extrapolate an opposite trait from a single failed self-report.
+        axis.value = "早期推断待修正，以实测锚点 #" + (index + 1) + " 为准";
+      }
       axis.evidence.push(evidence);
     } else {
       p.derived_axes[name] = {

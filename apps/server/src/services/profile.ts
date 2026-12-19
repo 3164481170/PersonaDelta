@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Axis, Context, Evidence, Profile } from "@personadelta/shared";
+import type { Context, Evidence, Profile } from "@personadelta/shared";
 import type { Complete } from "./llm.js";
 
 export const contexts = [
@@ -113,6 +113,7 @@ export function compact(p: Profile) {
       }),
     ),
     blind_spots: p.blind_spots,
+    quiz_flags: p.quiz_summary?.flags,
     calibrated_anchors: p.calibrated_anchors.slice(-12).map((a) => ({
       question: a.question.slice(0, 160),
       actual_answer: a.actual_answer.slice(0, 160),
@@ -122,7 +123,7 @@ export function compact(p: Profile) {
   };
 }
 
-const feature = z
+export const feature = z
   .string()
   .trim()
   .min(1)
@@ -131,6 +132,16 @@ const feature = z
     /^(?!.*(?:data:image|https?:|[\w.+-]+@[\w.-]+|[0-9]{7}|[A-Za-z0-9+/]{48})).*$/i,
   );
 const list = z.array(feature).max(8);
+export const axisUpdates = z
+  .array(
+    z.object({
+      axis: z.enum(axes),
+      value: feature,
+      confidence: z.number().min(0).max(100),
+    }),
+  )
+  .max(axes.length);
+
 const extraction = z.object({
   language_fingerprint: z.object({
     average_sentence_length_chars: z
@@ -152,15 +163,7 @@ const extraction = z.object({
     emotional_pain_points: list,
     hard_boundaries: list,
   }),
-  axes: z
-    .array(
-      z.object({
-        axis: z.enum(axes),
-        value: feature,
-        confidence: z.number().min(0).max(100),
-      }),
-    )
-    .max(5),
+  axes: axisUpdates,
 });
 
 const union = (a: string[], b: string[]) => [...new Set([...a, ...b])];
@@ -238,37 +241,22 @@ export async function ingest(
       observed_difference: comparison.difference,
     });
 
-  const ev = evidence(source, eventId);
-  for (const item of delta.axes) {
-    const prior = p.derived_axes[item.axis];
-    const strength = ev.weight * item.confidence;
-    const axis: Axis = prior ?? {
-      value: item.value,
-      confidence: Math.round(strength),
-      evidence: [ev],
-    };
-    if (prior) {
-      const agrees = prior.value === item.value;
-      if (agrees)
-        axis.confidence = Math.round(
-          prior.confidence + ((100 - prior.confidence) * strength) / 100,
-        );
-      else if (
-        strength > prior.confidence &&
-        (prior.confidence < 50 ||
-          !prior.evidence.some((e) => e.source === "calibrated_truth"))
-      ) {
-        axis.value = item.value;
-        axis.confidence = Math.round(strength);
-      } else
-        axis.confidence = Math.max(
-          0,
-          Math.round(prior.confidence - strength * 0.1),
-        );
-      axis.evidence.push(ev);
-    }
-    p.derived_axes[item.axis] = axis;
-    updateBlindSpot(p, item.axis);
+  mergeAxes(p, delta.axes, source, eventId);
+  if (source === "chat_log" && p.blind_spots.uncovered) {
+    if (
+      next.average_sentence_length_chars !== null ||
+      next.frequent_expressions.length > 0
+    )
+      p.blind_spots.uncovered = p.blind_spots.uncovered.filter(
+        (g) => g !== "真实文字语言指纹",
+      );
+    if (
+      context === "partner" &&
+      /争执|争吵|冲突|吵架|冷战/.test(delta.behavior)
+    )
+      p.blind_spots.uncovered = p.blind_spots.uncovered.filter(
+        (g) => g !== "深度亲密冲突处理",
+      );
   }
   p.blind_spots.missing_contexts = p.blind_spots.missing_contexts.filter(
     (c) => c !== context,
@@ -278,4 +266,61 @@ export async function ingest(
     behavior: delta.behavior,
     comparisons: delta.comparisons,
   };
+}
+
+// Source priority decides conflicts. Confidence measures support within that tier.
+export function mergeAxes(
+  p: Profile,
+  updates: z.infer<typeof axisUpdates>,
+  source: Source,
+  reference: string,
+) {
+  const ev = evidence(source, reference);
+  for (const { axis: name, value, confidence } of updates) {
+    const prior = p.derived_axes[name];
+    const strength = Math.round(ev.weight * confidence);
+    if (!prior) {
+      p.derived_axes[name] = { value, confidence: strength, evidence: [ev] };
+    } else {
+      const best = prior.evidence.reduce((n, e) => Math.max(n, e.weight), 0);
+      if (
+        ev.weight > best ||
+        (ev.weight === best &&
+          prior.value !== value &&
+          strength > prior.confidence)
+      ) {
+        prior.value = value;
+        prior.confidence = strength;
+      } else if (ev.weight === best && prior.value === value) {
+        prior.confidence = Math.min(
+          best * 100,
+          Math.round(
+            prior.confidence + ((100 - prior.confidence) * strength) / 100,
+          ),
+        );
+      }
+      prior.evidence.push(ev);
+    }
+    updateBlindSpot(p, name);
+  }
+}
+
+export function markColdGaps(p: Profile) {
+  const gaps = (p.blind_spots.uncovered ??= []);
+  const f = p.language_fingerprint;
+  if (
+    f.average_sentence_length_chars === null &&
+    !f.frequent_expressions.length &&
+    !gaps.includes("真实文字语言指纹")
+  )
+    gaps.push("真实文字语言指纹");
+  if (
+    !p.context_deltas.some(
+      (d) =>
+        d.context === "partner" &&
+        /争执|争吵|冲突|吵架|冷战/.test(d.observed_difference),
+    ) &&
+    !gaps.includes("深度亲密冲突处理")
+  )
+    gaps.push("深度亲密冲突处理");
 }

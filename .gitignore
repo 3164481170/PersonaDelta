@@ -27,3 +27,4 @@ backups/
 !/shared/tsconfig.json
 !/shared/schemas/profile.schema.json
 !/tsconfig.tests.json
+!/shared/prompts/seed_questions.json
