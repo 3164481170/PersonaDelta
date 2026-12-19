@@ -1,0 +1,20 @@
+{
+  "name": "@personadelta/shared",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": { "types": "./index.ts" },
+    "./profile.schema.json": "./schemas/profile.schema.json"
+  },
+  "scripts": {
+    "generate": "json2ts -i schemas/profile.schema.json -o profile.d.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "devDependencies": {
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1",
+    "json-schema-to-typescript": "^15.0.4",
+    "tsx": "^4.20.6"
+  }
+}
