@@ -538,6 +538,19 @@
         "weight": {
           "type": "number",
           "minimum": 0
+        },
+        "root_cause": {
+          "type": "string",
+          "enum": [
+            "stereotype_overfit",
+            "single_context_bias",
+            "beauty_filter_noise",
+            "blind_spot_violation"
+          ]
+        },
+        "verified_at": {
+          "type": "string",
+          "format": "date-time"
         }
       }
     }

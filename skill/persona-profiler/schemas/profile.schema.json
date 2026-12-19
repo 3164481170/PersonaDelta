@@ -1,0 +1,558 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Profile",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "alias",
+    "updated_at",
+    "version",
+    "language_fingerprint",
+    "context_deltas",
+    "defense_and_triggers",
+    "derived_axes",
+    "blind_spots",
+    "calibrated_anchors"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "alias": {
+      "type": "string",
+      "minLength": 1
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "language_fingerprint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "average_sentence_length_chars",
+        "punctuation",
+        "tone_particles",
+        "reply_rhythm",
+        "frequent_expressions"
+      ],
+      "properties": {
+        "average_sentence_length_chars": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "punctuation": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "tone_particles": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "reply_rhythm": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "frequent_expressions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "context_deltas": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/ContextDelta"
+      }
+    },
+    "defense_and_triggers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "defense_mechanisms",
+        "emotional_pain_points",
+        "hard_boundaries"
+      ],
+      "properties": {
+        "defense_mechanisms": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "emotional_pain_points": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "hard_boundaries": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "derived_axes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "communication_style",
+        "attachment_tendency",
+        "aesthetic_preference",
+        "decision_weights",
+        "social_energy_cost"
+      ],
+      "properties": {
+        "communication_style": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Axis"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "attachment_tendency": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Axis"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "aesthetic_preference": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Axis"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "decision_weights": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Axis"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "social_energy_cost": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Axis"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "blind_spots": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "missing_contexts",
+        "low_confidence_axes"
+      ],
+      "properties": {
+        "missing_contexts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Context"
+          },
+          "uniqueItems": true
+        },
+        "low_confidence_axes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "communication_style",
+              "attachment_tendency",
+              "aesthetic_preference",
+              "decision_weights",
+              "social_energy_cost"
+            ]
+          },
+          "uniqueItems": true
+        },
+        "uncovered": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "深度亲密冲突处理",
+              "真实文字语言指纹"
+            ]
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "calibrated_anchors": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/CalibratedAnchor"
+      }
+    },
+    "quiz_summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scores",
+        "flags",
+        "profile_notes",
+        "flagged_axes"
+      ],
+      "properties": {
+        "scores": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "social_battery",
+            "boundary_strictness",
+            "emotional_openness",
+            "conflict_directness",
+            "aesthetic_emotion_weight",
+            "intimacy_caution",
+            "masking_index"
+          ],
+          "properties": {
+            "social_battery": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "boundary_strictness": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "emotional_openness": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "conflict_directness": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "aesthetic_emotion_weight": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "intimacy_caution": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "masking_index": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
+          }
+        },
+        "flags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "possible_beauty_filter",
+              "high_masking_delta",
+              "silent_resentment_risk"
+            ]
+          },
+          "uniqueItems": true
+        },
+        "profile_notes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "flagged_axes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "communication_style",
+              "attachment_tendency",
+              "aesthetic_preference",
+              "decision_weights",
+              "social_energy_cost"
+            ]
+          },
+          "uniqueItems": true
+        }
+      }
+    }
+  },
+  "definitions": {
+    "Context": {
+      "type": "string",
+      "enum": [
+        "partner",
+        "close_friend",
+        "stranger",
+        "public_social",
+        "visual",
+        "quiz"
+      ]
+    },
+    "ContextDelta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "context",
+        "baseline",
+        "observed_difference"
+      ],
+      "properties": {
+        "context": {
+          "$ref": "#/definitions/Context"
+        },
+        "baseline": {
+          "type": "string",
+          "minLength": 1
+        },
+        "observed_difference": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "Axis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "confidence",
+        "evidence"
+      ],
+      "properties": {
+        "value": {
+          "type": "string",
+          "minLength": 1
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Evidence"
+          },
+          "minItems": 1
+        }
+      }
+    },
+    "Evidence": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "source",
+            "weight",
+            "reference"
+          ],
+          "properties": {
+            "source": {
+              "const": "calibrated_truth"
+            },
+            "weight": {
+              "const": 1
+            },
+            "reference": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "source",
+            "weight",
+            "reference"
+          ],
+          "properties": {
+            "source": {
+              "const": "chat_log"
+            },
+            "weight": {
+              "const": 0.85
+            },
+            "reference": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "source",
+            "weight",
+            "reference"
+          ],
+          "properties": {
+            "source": {
+              "const": "stealth_probe"
+            },
+            "weight": {
+              "const": 0.75
+            },
+            "reference": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "source",
+            "weight",
+            "reference"
+          ],
+          "properties": {
+            "source": {
+              "const": "self_quiz"
+            },
+            "weight": {
+              "const": 0.6
+            },
+            "reference": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "source",
+            "weight",
+            "reference"
+          ],
+          "properties": {
+            "source": {
+              "const": "observer_intake"
+            },
+            "weight": {
+              "const": 0.4
+            },
+            "reference": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      ]
+    },
+    "CalibratedAnchor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "question",
+        "prediction",
+        "actual_answer",
+        "score",
+        "weight"
+      ],
+      "properties": {
+        "question": {
+          "type": "string",
+          "minLength": 1
+        },
+        "prediction": {
+          "type": "string",
+          "minLength": 1
+        },
+        "actual_answer": {
+          "type": "string",
+          "minLength": 1
+        },
+        "score": {
+          "type": "number",
+          "enum": [
+            1,
+            0.5,
+            0
+          ]
+        },
+        "weight": {
+          "type": "number",
+          "minimum": 0
+        },
+        "root_cause": {
+          "type": "string",
+          "enum": [
+            "stereotype_overfit",
+            "single_context_bias",
+            "beauty_filter_noise",
+            "blind_spot_violation"
+          ]
+        },
+        "verified_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+  }
+}

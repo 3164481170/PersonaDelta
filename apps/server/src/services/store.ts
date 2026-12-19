@@ -117,7 +117,8 @@ export function store(db: Database.Database) {
     feedback: db.transaction(
       (
         id: string,
-        input: Pick<CalibratedAnchor, "actual_answer" | "score">,
+        input: Pick<CalibratedAnchor, "actual_answer" | "score" | "root_cause">,
+        expectedProfile?: string,
       ) => {
         const row = db
           .prepare(
@@ -131,10 +132,20 @@ export function store(db: Database.Database) {
             throw new ApiError(404, "预测不存在");
           throw new ApiError(409, "该预测已校准");
         }
+        if (expectedProfile !== undefined && row.profile_id !== expectedProfile)
+          throw new ApiError(404, "预测不属于该人物");
         if (!row.details) throw new ApiError(409, "旧版预测缺少维度信息");
         const p = get(row.profile_id);
         const f: Forecast = JSON.parse(row.details);
+        if (
+          expectedProfile !== undefined &&
+          !input.root_cause &&
+          (input.score === 0 ||
+            (input.score === 0.5 && f.confidence === "high"))
+        )
+          throw new ApiError(400, "本次校准需指定 --root-cause");
         const anchor = {
+          verified_at: new Date().toISOString(),
           question: f.natural_question,
           prediction: f.prediction,
           ...input,

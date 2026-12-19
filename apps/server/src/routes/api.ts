@@ -10,6 +10,8 @@ import {
   allContexts,
   emptyProfile,
   ingest,
+  mergeStructured,
+  structuredInput,
   sources,
 } from "../services/profile.js";
 import { batchTest, predict } from "../services/prediction.js";
@@ -91,6 +93,14 @@ export function api(db: Database.Database) {
     );
     res.json(result);
   });
+  router.post("/profiles/:id/merge", (req, res) => {
+    const patch = structuredInput.parse(req.body);
+    const p = repo.get(req.params.id);
+    const event = crypto.randomUUID();
+    mergeStructured(p, patch, event);
+    repo.record(p, event, patch.source_type, patch);
+    res.json(p);
+  });
   router.post("/profiles/:id/ingest", upload, async (req, res) => {
     try {
       const p = repo.get(z.string().parse(req.params.id));
@@ -142,11 +152,27 @@ export function api(db: Database.Database) {
   router.post("/predictions/:predictionId/calibrate", (req, res) => {
     const input = z
       .strictObject({
+        profile_id: z.string().min(1).optional(),
+        root_cause: z
+          .enum([
+            "stereotype_overfit",
+            "single_context_bias",
+            "beauty_filter_noise",
+            "blind_spot_violation",
+          ])
+          .optional(),
         actual_answer: z.string().trim().min(1).max(2000),
         score: z.union([z.literal(0), z.literal(0.5), z.literal(1)]),
       })
       .parse(req.body);
-    res.json(repo.feedback(req.params.predictionId, input));
+    const { profile_id, root_cause, ...feedback } = input;
+    res.json(
+      repo.feedback(
+        req.params.predictionId,
+        root_cause ? { ...feedback, root_cause } : feedback,
+        profile_id,
+      ),
+    );
   });
   return router;
 }

@@ -118,6 +118,7 @@ export function compact(p: Profile) {
       question: a.question.slice(0, 160),
       actual_answer: a.actual_answer.slice(0, 160),
       score: a.score,
+      root_cause: a.root_cause,
       weight: a.weight,
     })),
   };
@@ -202,33 +203,7 @@ export async function ingest(
       new Set(result.axes.map((v) => v.axis)).size === result.axes.length,
   );
 
-  // Merge only whitelisted feature fields. The model never writes anchors or evidence metadata.
-  const old = p.language_fingerprint,
-    next = delta.language_fingerprint;
-  if (next.average_sentence_length_chars !== null) {
-    const previous = old.average_sentence_length_chars;
-    old.average_sentence_length_chars =
-      previous === null
-        ? next.average_sentence_length_chars
-        : (previous + next.average_sentence_length_chars) / 2;
-  }
-  old.reply_rhythm = next.reply_rhythm ?? old.reply_rhythm;
-  for (const k of [
-    "punctuation",
-    "tone_particles",
-    "frequent_expressions",
-  ] as const)
-    old[k] = union(old[k], next[k]);
-  for (const k of [
-    "defense_mechanisms",
-    "emotional_pain_points",
-    "hard_boundaries",
-  ] as const)
-    p.defense_and_triggers[k] = union(
-      p.defense_and_triggers[k],
-      delta.defense_and_triggers[k],
-    );
-
+  mergeFeatures(p, delta);
   p.context_deltas.push({
     context,
     baseline: "本场景观察",
@@ -242,22 +217,12 @@ export async function ingest(
     });
 
   mergeAxes(p, delta.axes, source, eventId);
-  if (source === "chat_log" && p.blind_spots.uncovered) {
-    if (
-      next.average_sentence_length_chars !== null ||
-      next.frequent_expressions.length > 0
-    )
-      p.blind_spots.uncovered = p.blind_spots.uncovered.filter(
-        (g) => g !== "真实文字语言指纹",
-      );
-    if (
-      context === "partner" &&
-      /争执|争吵|冲突|吵架|冷战/.test(delta.behavior)
-    )
-      p.blind_spots.uncovered = p.blind_spots.uncovered.filter(
-        (g) => g !== "深度亲密冲突处理",
-      );
-  }
+  if (source === "chat_log")
+    clearObservedGaps(
+      p,
+      delta.language_fingerprint,
+      context === "partner" && /争执|争吵|冲突|吵架|冷战/.test(delta.behavior),
+    );
   p.blind_spots.missing_contexts = p.blind_spots.missing_contexts.filter(
     (c) => c !== context,
   );
@@ -300,6 +265,7 @@ export function mergeAxes(
         );
       }
       prior.evidence.push(ev);
+      if (ev.weight < best) continue; // Keep gaps explicitly flagged during calibration.
     }
     updateBlindSpot(p, name);
   }
@@ -323,4 +289,131 @@ export function markColdGaps(p: Profile) {
     !gaps.includes("深度亲密冲突处理")
   )
     gaps.push("深度亲密冲突处理");
+}
+
+function mergeFeatures(
+  p: Profile,
+  delta: Pick<
+    z.infer<typeof extraction>,
+    "language_fingerprint" | "defense_and_triggers"
+  >,
+) {
+  // Merge only whitelisted feature fields. The model never writes anchors or evidence metadata.
+  const old = p.language_fingerprint,
+    next = delta.language_fingerprint;
+  if (next.average_sentence_length_chars !== null) {
+    const previous = old.average_sentence_length_chars;
+    old.average_sentence_length_chars =
+      previous === null
+        ? next.average_sentence_length_chars
+        : (previous + next.average_sentence_length_chars) / 2;
+  }
+  old.reply_rhythm = next.reply_rhythm ?? old.reply_rhythm;
+  for (const k of [
+    "punctuation",
+    "tone_particles",
+    "frequent_expressions",
+  ] as const)
+    old[k] = union(old[k], next[k]);
+  for (const k of [
+    "defense_mechanisms",
+    "emotional_pain_points",
+    "hard_boundaries",
+  ] as const)
+    p.defense_and_triggers[k] = union(
+      p.defense_and_triggers[k],
+      delta.defense_and_triggers[k],
+    );
+}
+
+export const structuredInput = z
+  .strictObject({
+    source_type: z.enum(sources),
+    context_tag: z.enum(allContexts).optional(),
+    language_fingerprint: extraction.shape.language_fingerprint,
+    defense_and_triggers: extraction.shape.defense_and_triggers,
+    context_deltas: z
+      .array(
+        z.strictObject({
+          context: z.enum(allContexts),
+          baseline: feature,
+          observed_difference: feature,
+        }),
+      )
+      .max(32),
+    axes: axisUpdates,
+    blind_spots: z.strictObject({
+      missing_contexts: z.array(z.enum(allContexts)),
+      low_confidence_axes: z.array(z.enum(axes)),
+      uncovered: z.array(z.enum(["真实文字语言指纹", "深度亲密冲突处理"])),
+    }),
+  })
+  .refine(
+    (d) =>
+      d.source_type !== "chat_log" ||
+      (!!d.context_tag && d.context_tag !== "quiz"),
+  )
+  .refine((d) => new Set(d.axes.map((a) => a.axis)).size === d.axes.length);
+
+export function mergeStructured(
+  p: Profile,
+  patch: z.infer<typeof structuredInput>,
+  eventId: string,
+) {
+  mergeFeatures(p, patch);
+  mergeAxes(p, patch.axes, patch.source_type, eventId);
+  for (const item of patch.context_deltas) {
+    if (
+      !p.context_deltas.some(
+        (old) =>
+          old.context === item.context &&
+          old.baseline === item.baseline &&
+          old.observed_difference === item.observed_difference,
+      )
+    )
+      p.context_deltas.push(item);
+  }
+  const gaps = p.blind_spots;
+  const seen = new Set(patch.context_deltas.map((d) => d.context));
+  if (patch.context_tag) seen.add(patch.context_tag);
+  gaps.missing_contexts = [
+    ...new Set([
+      ...gaps.missing_contexts,
+      ...patch.blind_spots.missing_contexts,
+    ]),
+  ].filter((c) => !seen.has(c));
+  gaps.low_confidence_axes = [
+    ...new Set([
+      ...gaps.low_confidence_axes,
+      ...patch.blind_spots.low_confidence_axes,
+    ]),
+  ];
+  if (patch.source_type !== "chat_log") markColdGaps(p);
+  if (patch.blind_spots.uncovered.length)
+    gaps.uncovered = [
+      ...new Set([...(gaps.uncovered ?? []), ...patch.blind_spots.uncovered]),
+    ];
+  if (patch.source_type === "chat_log")
+    clearObservedGaps(
+      p,
+      patch.language_fingerprint,
+      patch.context_deltas.some(
+        (d) =>
+          d.context === "partner" &&
+          /争执|争吵|冲突|吵架|冷战/.test(d.observed_difference),
+      ),
+    );
+}
+
+function clearObservedGaps(
+  p: Profile,
+  f: Profile["language_fingerprint"],
+  conflict: boolean,
+) {
+  const gaps = p.blind_spots;
+  if (!gaps.uncovered) return;
+  if (f.average_sentence_length_chars !== null || f.frequent_expressions.length)
+    gaps.uncovered = gaps.uncovered.filter((g) => g !== "真实文字语言指纹");
+  if (conflict)
+    gaps.uncovered = gaps.uncovered.filter((g) => g !== "深度亲密冲突处理");
 }

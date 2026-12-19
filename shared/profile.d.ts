@@ -102,4 +102,6 @@ export interface CalibratedAnchor {
   actual_answer: string;
   score: 1 | 0.5 | 0;
   weight: number;
+  root_cause?: "stereotype_overfit" | "single_context_bias" | "beauty_filter_noise" | "blind_spot_violation";
+  verified_at?: string;
 }

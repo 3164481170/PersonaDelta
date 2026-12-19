@@ -1,2 +1,2 @@
-使用仓库内唯一的 [Profile JSON Schema](../../../shared/schemas/profile.schema.json)。
-打包独立 Skill 时需要一并提供此文件。
+本目录保留 [共享 Profile Schema](../../../shared/schemas/profile.schema.json) 的逐字节副本，便于 Agent 离线读取。
+在仓库根目录运行 `npm run generate` 更新类型和副本，使用 `npm run check:schema` 校验一致性。

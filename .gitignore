@@ -28,3 +28,7 @@ backups/
 !/shared/schemas/profile.schema.json
 !/tsconfig.tests.json
 !/shared/prompts/seed_questions.json
+!/skill/persona-profiler/schemas/profile.schema.json
+__pycache__/
+*.py[cod]
+.venv/

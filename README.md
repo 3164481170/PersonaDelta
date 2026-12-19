@@ -1,26 +1,87 @@
-# PersonaDelta
+# 识微 · PersonaDelta
 
-自托管人物画像工作台。Round 4 提供响应式工作台、两段式独立问卷、聊天破冰、观察代答、场景录入、增量画像、预测与校准。Skill 仍是占位。
+自托管的跨场景行为建模工具。把获得授权的对话、截图或问卷回答提炼成结构化特征，比较同一个人在不同关系场景中的行为差值。没有聊天记录时，可以从两轮问卷、日常破冰问题或观察印象开始。
 
-## 本地运行
+**先写下预测，再用真实回答校准。** 每道题同时给出次优可能和排除项，避免用谁都适用的巴纳姆式描述代替可证伪判断。已验证的事实优先于自评和印象。分数反映当前样本上的预测表现，不构成心理诊断。
 
-推荐 Node.js 24 和 npm 11。在项目根目录执行以下命令。
+## 仓库结构
+
+```text
+apps/server/                Express、better-sqlite3、模型客户端和业务 API
+  data/persona.sqlite       运行时数据库，首次启动自动创建，Git 忽略
+  test/                     单元测试、模拟模型及 CLI 跨端测试
+apps/web/                   React、Vite、Tailwind 工作台和访客问卷
+shared/
+  schemas/                  Profile JSON Schema，唯一维护源
+  prompts/                  六道冷启动种子题和本地判定规则
+  profile.d.ts              由 Schema 生成的共享类型
+scripts/schema.mjs          校验及同步 Skill Schema 副本
+skill/persona-profiler/
+  SKILL.md                  Agent 五个标准动作及护栏
+  references/               反巴纳姆出题和校准规则
+  schemas/                  与 Web 逐字节一致的画像契约
+  scripts/profile_store.py  Python 标准库 CLI
+```
+
+## 本地开发
+
+推荐 Node.js 24（最低 22.13）、npm 11。CLI 和集成测试还需 Python 3.10+，其 sqlite3 应支持 STRICT 表和 JSON 函数，推荐 SQLite 3.38+。无需 pip。若 better-sqlite3 没有当前平台的预编译包，安装 Python、C++ 编译器和构建工具后重试。
+
+在仓库根目录安装依赖，首次运行且尚无配置时复制模板。
 
 ```sh
 npm ci
-cp apps/server/.env.example apps/server/.env
-npm run dev:server
+cp -n apps/server/.env.example apps/server/.env
+npm run dev
 ```
 
-首次配置时复制模板即可。已有本地配置时跳过复制。仅运行健康检查、档案管理、校准和 Mock 测试时可留空 LLM 参数。
-另开终端启动前端。
+打开 http://localhost:5173 。`npm run dev` 并发启动两端，用 Ctrl+C 一起停止。也可以分别运行 `npm run dev:server` 和 `npm run dev:web`。管理 API 默认监听 127.0.0.1:3001，`PORT` 可更改端口，`QUIZ_PORT` 留空则不单独启动访客 API。
 
 ```sh
-npm run dev:web
+curl http://127.0.0.1:3001/api/health
+curl -X POST http://127.0.0.1:3001/api/llm/test
 ```
 
-前端默认地址为 http://localhost:5173 。后端仅监听本机回环地址，默认端口为 3001。
-运行 `curl http://127.0.0.1:3001/api/health`，数据库可读时返回 HTTP 200 和 `{"status":"ok"}`，查询失败时返回 HTTP 503。
+健康检查成功返回 `{"status":"ok"}`。第二条会发起一次可能计费的模型请求，返回 `{"ok":true}` 表示基础连接正常。它不验证图片识别效果。档案管理、本地校准、CLI 和自动化测试不需要模型密钥。
+
+## 模型配置
+
+在 `apps/server/.env` 设置 `LLM_BASE_URL`、`LLM_MODEL` 和可选的 `LLM_API_KEY`。例如本地 Ollama 可填 `http://127.0.0.1:11434/v1` 和已安装的模型名。截图需要支持视觉输入的模型。只提供主机时自动补齐 `/v1/chat/completions`，有路径时追加 `/chat/completions`，也可直接填写完整端点。
+
+请求头 `x-llm-model`、`x-llm-base-url`、`x-llm-api-key` 仅覆盖当次调用。指定地址后不会沿用服务器密钥，无密钥时使用占位值。请求默认启用 JSON 模式，不支持时回退为提示词约束。每次请求最多尝试三次，每次超时 60 秒。输出始终经过结构和业务校验，最终失败返回 502，不写入部分结果。
+
+### DeepSeek 官方多模态
+
+将以下内容填入 `apps/server/.env`，用自己的密钥替换占位符并重启后端。参考 [官方快速开始](https://api-docs.deepseek.com/) 和 [视觉输入指南](https://api-docs.deepseek.com/guides/vision/)。
+
+```dotenv
+LLM_BASE_URL=https://api.deepseek.com
+LLM_API_KEY=替换为你的密钥
+LLM_MODEL=deepseek-flash
+PORT=3001
+```
+
+**分屏传图**时建议将长聊天记录按屏切开，每次传一张清晰截图，保持发言人位置一致。裁掉账号、头像、地址等标识，在文本框说明目标发言人和先后顺序，选好场景再提交。避免不同截图重复计入同一段对话。应用支持单张 PNG、JPEG 或 WebP，最大 5 MiB。图片会发送至所选模型提供方。
+
+### Ollama 本地离线
+
+先安装 Ollama，在联网环境下载支持视觉输入的模型。若系统服务已运行，跳过 `ollama serve`。否则另开终端运行它，再下载模型。
+
+```sh
+ollama serve
+# 在另一个终端运行
+ollama pull gemma3:4b
+ollama list
+```
+
+```dotenv
+LLM_BASE_URL=http://127.0.0.1:11434/v1
+LLM_API_KEY=
+LLM_MODEL=gemma3:4b
+PORT=3001
+```
+
+模型和 npm 依赖准备好后可断网运行。确认浏览器模型设置已切回服务端默认并保存，避免本地设置仍指向云端。若 Ollama 运行在其他主机或容器，请使用后端可达的地址。纯文本模型无法处理截图。
 
 ## 工作台和手机问卷
 
@@ -30,23 +91,94 @@ npm run dev:web
 - 生产环境把 `apps/web/dist` 作为静态根目录。先将管理站点的 `/api/` 转发至管理端，其他页面路径回退到 `index.html`。仅在受保护的网络或身份认证后开放管理站点。为图片上传和模型延迟配置足够的代理请求体限制与超时。
 - 访客链接默认使用当前站点地址。本机 localhost 地址不能直接在另一台手机打开。跨设备分享时，建议构建前设置 `VITE_QUIZ_ORIGIN=https://quiz.example.com`，将相同静态文件发布到独立 HTTPS 域名，路由 `/q/:shareCode` 回退到 `index.html`，仅允许静态资源和问卷页，并仅将 `/api/quiz/` 转发到 QUIZ_PORT。其他 API 一律拒绝。切勿将开发服务器直接暴露给访客。
 
-## 检查与构建
+## 构建、生产启动与校验
 
 ```sh
+npm run check:schema
 npm run typecheck
 npm test
 npm run build
 npm start -w apps/server
 ```
 
-静态站点输出到 `apps/web/dist`，后端编译到 `apps/server/dist`。测试使用合成数据和内存数据库。
+`npm run build` 生成 `apps/server/dist` 和 `apps/web/dist`。生产启动命令只启动 API，静态前端需要单独托管。保留工作区依赖、shared 和服务端数据目录。在可信机器上，可用以下最小 Caddy 配置在本机 8787 端口同时访问静态页面和 API。把 root 改为实际绝对路径，保存为 Caddyfile 后运行 `caddy run --config Caddyfile`。
 
-## 数据契约
+```caddyfile
+http://localhost:8787 {
+    bind 127.0.0.1
+    handle /api/* {
+        reverse_proxy 127.0.0.1:3001
+    }
+    handle {
+        root * /absolute/path/PersonaDelta/apps/web/dist
+        try_files {path} /index.html
+        file_server
+    }
+}
+```
 
-- [Profile Schema](shared/schemas/profile.schema.json) 使用 JSON Schema Draft 7。修改后执行 `npm run generate` 同步 `shared/profile.d.ts`，并检查数据库的来源约束。前后端可通过 `import type { Profile } from "@personadelta/shared"` 引用。
-- 缺少证据时将相应维度设为 `null`。已推导的维度必须包含置信度和至少一条证据。证据用引用标识定位，每种来源对应固定权重。锚点权重单独记录。
-- [Skill](skill/persona-profiler/SKILL.md) 直接引用仓库中的契约。当前仅供查阅。
-- 启动时自动在 `apps/server/data/persona.sqlite` 建表。画像存为 JSON 文档，常用字段由 SQLite 提取。服务端使用共享 Schema 校验画像，SQLite 启动时自动补齐旧库的预测详情列。
+只编辑 [共享 Schema](shared/schemas/profile.schema.json)，再执行 `npm run generate` 重新生成 TypeScript 声明和 Skill 副本。`npm run check:schema` 只读比较字节，不会自动修复差异。`npm test` 包含此检查、共享契约测试、后端测试和两种 CLI 模式的临时数据库回归测试。
+
+## 接入 AI Skill
+
+将 Agent 的技能加载路径指向 [skill/persona-profiler](skill/persona-profiler/SKILL.md)，或按宿主要求把整个目录链接到其技能目录。允许 Agent 读取同级 references、schemas 和仓库的 [种子题库](shared/prompts/seed_questions.json)，授权其运行 Python 脚本。若将技能复制出仓库，请显式指定数据库绝对路径或本地服务地址，并为问卷动作保留题库访问路径。
+
+Agent 负责理解已授权素材、根据 [反巴纳姆规范](skill/persona-profiler/references/anti_barnum_rules.md) 出题、按 [校准规范](skill/persona-profiler/references/calibration_rubric.md) 判分和选择误差归因。CLI 只读写结构化数据，不调用模型。使用 Web 创建档案并至少启动一次后端，确保旧数据库完成迁移。预测必须先通过 Web 或 API 保存，才能用预测 ID 校准。
+
+### CLI 快速操作
+
+从仓库根目录执行。全局连接参数放在子命令前，`--db` 与 `--api-url` 二选一。默认直连仓库的 `apps/server/data/persona.sqlite`，路径错误时不会创建空库。API 模式只连接回环地址的管理端，支持以 `/api` 结尾的 URL，禁止重定向。除帮助外，成功时输出一份 JSON，错误时输出带 error 字段的 JSON 并返回非零退出码。
+
+```sh
+CLI=skill/persona-profiler/scripts/profile_store.py
+DB=apps/server/data/persona.sqlite
+BASE=http://127.0.0.1:3001
+python3 "$CLI" --help
+python3 "$CLI" --db "$DB" list
+# 从 list 结果复制目标 id
+ID='替换为人物ID'
+python3 "$CLI" --db "$DB" get --id "$ID"
+python3 "$CLI" --api-url "$BASE" stats --id "$ID"
+```
+
+`get` 输出供推理的压缩视图，保留每个场景最近 6 条差值、最近 12 个锚点的短摘录和维度来源。若有连续两次零分的维度，needs_chat_log_or_probe 会提示补充素材。压缩视图不能代替完整备份。标准 profile.json 从工作台的“原始 JSON”下载。
+
+### 增量合并
+
+在仓库外安全目录准备一个 UTF-8 JSON 文件，例如下列合成样例。只填写本次新增的特征，confidence 为加权前的 0–100 支持度。
+
+```json
+{
+  "source_type": "chat_log",
+  "context_tag": "close_friend",
+  "language_fingerprint": {"average_sentence_length_chars": 9, "tone_particles": ["呀"]},
+  "context_deltas": [
+    {"context": "close_friend", "baseline": "stranger", "observed_difference": "对熟人会主动接话"}
+  ],
+  "defense_and_triggers": {"hard_boundaries": ["不公开私人消息"]},
+  "derived_axes": {"communication_style": {"value": "偏好简短回应", "confidence": 80}},
+  "blind_spots": {"missing_contexts": ["partner"]}
+}
+```
+
+```sh
+python3 "$CLI" --db "$DB" merge --id "$ID" --input /secure/path/patch.json
+```
+
+也可将上面的连接参数换成 `--api-url "$BASE"`。不要对同一素材重复执行。CLI 会规范化补丁并忽略外部提供的锚点、证据引用和权重。chat_log 必须有关系标签，其他可选来源为 stealth_probe、self_quiz、observer_intake。需要自动计分和滤镜交叉检查时请走两轮问卷流程。CLI 仅合并已整理的问卷特征。
+
+### 校准和核对
+
+```sh
+curl "$BASE/api/profiles/$ID/predictions"
+# 从待校准列表复制题目 id，保持原始预测口径
+PID='替换为预测ID'
+python3 "$CLI" --api-url "$BASE" calibrate --id "$ID" --prediction-id "$PID" \
+  --score 0.5 --actual '只对熟人这样回复' --root-cause single_context_bias
+python3 "$CLI" --db "$DB" stats --id "$ID"
+```
+
+评分仅允许 1、0.5、0。按 Skill 规范，零分或高置信度半分需要指定 `--root-cause`，可用 stereotype_overfit、single_context_bias、beauty_filter_noise、blind_spot_violation。脚本不猜测根因。校准在一个事务内更新题目、画像版本、锚点及维度证据，新锚点带 verified_at 和可选 root_cause。stats 返回总题数与得分率、高置信度题数与得分率、anchor_count 和 blind_spots。分数均为 0–1，无样本返回 null。
 
 ## 隐私
 
@@ -54,11 +186,7 @@ npm start -w apps/server
 Git 默认忽略环境文件、数据库、上传目录和 JSON 文件，仅放行指定工程文件及空值环境模板。
 不要把人物资料写入放行文件、测试或文档。忽略规则无法阻止强制添加或已跟踪文件变更，提交前请检查 `git status` 和 `git diff --cached`。
 
-## 模型配置
-
-在 `apps/server/.env` 设置 `LLM_BASE_URL`、`LLM_MODEL` 和可选的 `LLM_API_KEY`。例如本地 Ollama 可填 `http://127.0.0.1:11434/v1` 和已安装的模型名。截图需要支持视觉输入的模型。只提供主机时自动补齐 `/v1/chat/completions`，有路径时追加 `/chat/completions`，也可直接填写完整端点。
-
-请求头 `x-llm-model`、`x-llm-base-url`、`x-llm-api-key` 仅覆盖当次调用。指定地址后不会沿用服务器密钥，无密钥时使用占位值。请求默认启用 JSON 模式，不支持时回退为提示词约束。每次请求最多尝试三次，每次超时 60 秒。输出始终经过结构和业务校验，最终失败返回 502，不写入部分结果。
+不要把真实聊天、原图或密钥写入 Agent 提示模板、命令历史或测试样例。CLI 的标准输出、--actual 参数、下载的 JSON、SQLite 备份、应用日志和模型服务日志都可能含敏感信息。只传脱敏短句，关闭敏感日志，限制文件权限。备份前停止写入或使用 SQLite 一致性备份。重复评分和跨人物回写会被拒绝。
 
 ## API 快速参考
 
@@ -73,10 +201,11 @@ Git 默认忽略环境文件、数据库、上传目录和 JSON 文件，仅放�
 | PATCH /profiles/:id | `{"alias":"新别名"}`，只允许改名 |
 | DELETE /profiles/:id | 级联删除，返回 204 |
 | POST /profiles/:id/ingest | `{"context_tag":"close_friend","source_type":"chat_log","text":"合成素材"}`，返回更新后画像 |
+| POST /profiles/:id/merge | 接收 CLI 规范化的结构化增量，不调用模型。请使用上文 CLI 处理原始补丁 |
 | GET /profiles/:id/predictions | 返回未校准预测，按最近生成排序 |
 | POST /profiles/:id/predict | `{"question":"好友临时取消旅行时会怎么回复？","context_tag":"close_friend","axis":"communication_style"}`，仅 question 必填 |
 | POST /profiles/:id/predictions/batch-test | `{"count":5}`，默认 5，允许 5 到 10，返回 predictions 数组 |
-| POST /predictions/:predictionId/calibrate | `{"actual_answer":"先发短句确认","score":0.5}`，返回 profile、anchor、stats |
+| POST /predictions/:predictionId/calibrate | `{"actual_answer":"先发短句确认","score":0.5}`，可指定 profile_id 校验归属及 root_cause 记录归因，返回 profile、anchor、stats |
 
 录入必须选择场景 `partner / close_friend / stranger / public_social / visual` 和来源 `chat_log / stealth_probe / self_quiz / observer_intake`。最高权重来源 `calibrated_truth` 仅由校准产生。可用 `image_base64` 传原始 Base64 或 data URL，也可用 multipart/form-data 的 `image` 字段传单张 PNG、JPEG 或 WebP，最大 5 MiB。可附带 text。版本冲突返回 409，请重新获取画像再录入。
 

@@ -192,5 +192,10 @@ export function calibrate(p: Profile, f: Forecast, anchor: CalibratedAnchor) {
       };
     }
     updateBlindSpot(p, name);
+    if (
+      anchor.root_cause === "blind_spot_violation" &&
+      !p.blind_spots.low_confidence_axes.includes(name)
+    )
+      p.blind_spots.low_confidence_axes.push(name);
   }
 }

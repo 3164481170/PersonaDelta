@@ -1,18 +1,26 @@
 {
   "name": "personadelta",
   "private": true,
-  "workspaces": ["shared", "apps/*"],
-  "engines": { "node": ">=22.13" },
+  "workspaces": [
+    "shared",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
-    "generate": "npm run generate -w shared",
+    "generate": "npm run generate -w shared && node scripts/schema.mjs --sync",
     "typecheck": "npm run typecheck --workspaces && tsc --noEmit -p tsconfig.tests.json",
     "build": "npm run build --workspaces --if-present",
-    "test": "npm test -w shared && npm test -w apps/server",
+    "test": "npm run check:schema && npm test -w shared && npm test -w apps/server",
     "dev:server": "npm run dev -w apps/server",
-    "dev:web": "npm run dev -w apps/web"
+    "dev:web": "npm run dev -w apps/web",
+    "dev": "concurrently --kill-others --names server,web \"npm run dev:server\" \"npm run dev:web\"",
+    "check:schema": "node scripts/schema.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
+    "concurrently": "^9.2.5",
     "typescript": "~5.9.3"
   }
 }
