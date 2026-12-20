@@ -1,6 +1,6 @@
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { loadEnvironment, databasePath } from "../config.js";
-import { openDatabase } from "../database.js";
+import { openDatabase, closeDatabase } from "../database.js";
 import { createMcpServer } from "./server.js";
 
 loadEnvironment();
@@ -9,7 +9,7 @@ const server = createMcpServer(db);
 const transport = new StdioServerTransport();
 server.server.onerror = () => console.error("MCP protocol error");
 server.server.onclose = () => {
-  if (db.open) db.close();
+  closeDatabase(db);
 };
 await server.connect(transport);
 const close = () => {

@@ -278,7 +278,7 @@ test("stdio entry points to the same SQLite file and emits only protocol message
   try {
     await client.connect(transport);
     const p = await call(client, "create_profile", { alias: "本地样例" });
-    const db = openDatabase(join(cwd, "data/persona.sqlite"));
+    const db = openDatabase(join(cwd, "data/personadelta.db"));
     try {
       assert.equal(store(db).get(p.id).alias, p.alias);
     } finally {

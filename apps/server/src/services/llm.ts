@@ -58,7 +58,7 @@ export function llmFor(req?: Request) {
     instruction: string,
     data: unknown,
     schema: T,
-    image?: string,
+    images?: string[],
     accept: (value: z.output<T>) => boolean = () => true,
   ): Promise<z.output<T>> {
     const system = [
@@ -68,10 +68,10 @@ export function llmFor(req?: Request) {
       JSON.stringify(z.toJSONSchema(schema)),
     ].join("\n");
     const text = JSON.stringify(data);
-    const content = image
+    const content = images?.length
       ? [
           { type: "text", text },
-          { type: "image_url", image_url: { url: image } },
+          ...images.map((url) => ({ type: "image_url", image_url: { url } })),
         ]
       : text;
     let jsonMode = true;

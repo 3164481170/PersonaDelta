@@ -53,17 +53,20 @@ function Success() {
 }
 function Chat({ path, update }: Props) {
   const input = useRef<HTMLInputElement>(null);
-  const [file, attach] = useState<File>();
+  const [files, attach] = useState<File[]>([]);
   const [text, write] = useState("");
   const [warning, warn] = useState("");
   const [done, finish] = useState(false);
   const task = useTask();
-  async function add(f?: File) {
+  async function add(selected: FileList) {
+    const f = selected[0];
     warn("");
-    attach(undefined);
     finish(false);
     if (!f) return;
-    if (f.type === "text/plain" || f.name.endsWith(".txt")) {
+    if (
+      selected.length === 1 &&
+      (f.type === "text/plain" || f.name.endsWith(".txt"))
+    ) {
       try {
         if (f.size > 120000) throw Error();
         const t = await f.text();
@@ -72,24 +75,35 @@ function Chat({ path, update }: Props) {
       } catch {
         warn("请上传不超过 30000 字的文本文件。");
       }
-    } else if (
-      !["image/png", "image/jpeg", "image/webp"].includes(f.type) ||
-      f.size > 5242880
-    )
-      warn("请选择不超过 5 MiB 的 PNG、JPEG 或 WebP 图片。");
-    else attach(f);
+    } else {
+      const next = [...files, ...selected];
+      if (
+        next.length > 5 ||
+        next.reduce((size, file) => size + file.size, 0) > 24 * 1024 * 1024
+      )
+        warn("最多添加 5 张截图，附件合计不超过 24 MiB。");
+      else if (
+        next.some(
+          (file) =>
+            !["image/png", "image/jpeg", "image/webp"].includes(file.type) ||
+            file.size > 5242880,
+        )
+      )
+        warn("请选择每张不超过 5 MiB 的 PNG、JPEG 或 WebP 图片。");
+      else attach(next);
+    }
   }
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
-    if (file) data.set("image", file);
+    for (const file of files) data.append("image", file);
     if (!text.trim()) data.delete("text");
     finish(false);
     task.run(
       "正在提取特征并对比场景，请稍候…",
       async () => {
         update(await api(path + "/ingest", data));
-        attach(undefined);
+        attach([]);
         write("");
         finish(true);
       },
@@ -103,7 +117,7 @@ function Chat({ path, update }: Props) {
         const f = e.clipboardData.files[0];
         if (f && !task.busy) {
           e.preventDefault();
-          void add(f);
+          void add(e.clipboardData.files);
         }
       }}
       onDragOver={(e) => e.preventDefault()}
@@ -111,7 +125,7 @@ function Chat({ path, update }: Props) {
         e.preventDefault();
         if (task.busy) return;
         const f = e.dataTransfer.files[0];
-        if (f) void add(f);
+        if (f) void add(e.dataTransfer.files);
         else write(e.dataTransfer.getData("text/plain"));
       }}
     >
@@ -140,14 +154,15 @@ function Chat({ path, update }: Props) {
           ref={input}
           hidden
           type="file"
+          multiple
           accept="image/png,image/jpeg,image/webp,.txt"
           onChange={(e) => {
-            void add(e.target.files?.[0]);
+            if (e.target.files) void add(e.target.files);
             e.target.value = "";
           }}
         />
-        {file ? (
-          <div className="row">
+        {files.map((file, i) => (
+          <div className="row" key={i}>
             <span>
               <Paperclip /> {file.name}
             </span>
@@ -155,19 +170,23 @@ function Chat({ path, update }: Props) {
               className="icon"
               type="button"
               aria-label="移除附件"
-              onClick={() => add()}
+              onClick={() => {
+                attach(files.filter((_, j) => j !== i));
+                warn("");
+              }}
             >
               <X />
             </button>
           </div>
-        ) : (
+        ))}
+        {files.length < 5 && (
           <button
             className="drop"
             type="button"
             onClick={() => input.current?.click()}
           >
             <ImagePlus />
-            点击或拖入图片、TXT 文件
+            点击或拖入图片（最多 5 张）或 TXT 文件
           </button>
         )}
         {warning && (
@@ -180,9 +199,7 @@ function Chat({ path, update }: Props) {
         </small>
         {task.status}
         <div className="flex gap-4 items-center flex-wrap">
-          <button disabled={!!warning || (!text.trim() && !file)}>
-            提交素材
-          </button>
+          <button disabled={!text.trim() && !files.length}>提交素材</button>
           {done && <Success />}
         </div>
       </fieldset>

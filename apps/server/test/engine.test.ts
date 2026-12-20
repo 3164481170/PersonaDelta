@@ -266,3 +266,49 @@ test("workbench summaries match detail and the pending queue survives reload unt
   assert.equal(summary.high_confidence_hit_rate, 0.5);
   assert.equal(summary.total, 1);
 });
+
+test("multi-screen Base64 and multipart keep input order and omit original images from SQLite", async (t) => {
+  const { request, path, replies, calls, db } = await setup(t);
+  const fields = { context_tag: "visual", source_type: "chat_log" };
+  // Exercise an encoded body larger than the old 8 MiB limit.
+  const large = Buffer.concat([
+    Buffer.from(image, "base64"),
+    Buffer.alloc(3300000),
+  ]).toString("base64");
+  replies.push(delta, delta);
+  await request(path + "/ingest", {
+    ...fields,
+    image_base64: [large, large, image],
+  });
+  const urls = (i: number) =>
+    JSON.parse(calls[i]!.body)
+      .messages[1].content.slice(1)
+      .map((item: { image_url: { url: string } }) => item.image_url.url);
+  const prefix = "data:image/png;base64,";
+  assert.deepEqual(
+    urls(0).map((url: string) => url.length),
+    [large, large, image].map((v) => v.length + prefix.length),
+  );
+  const form = new FormData();
+  for (const [key, value] of Object.entries(fields)) form.append(key, value);
+  const screens = [
+    image,
+    Buffer.concat([Buffer.from(image, "base64"), Buffer.of(1)]).toString(
+      "base64",
+    ),
+  ];
+  for (const b64 of screens)
+    form.append("image", new Blob([Buffer.from(b64, "base64")]), "screen.png");
+  await request(path + "/ingest", form);
+  assert.deepEqual(
+    urls(1),
+    screens.map((v) => prefix + v),
+  );
+  assert.equal(db.serialize().includes(Buffer.from(image)), false);
+  await request(
+    path + "/ingest",
+    { ...fields, image_base64: [image, "invalid"] },
+    400,
+  );
+  assert.equal(calls.length, 2);
+});

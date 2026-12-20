@@ -6,7 +6,7 @@
     "apps/*"
   ],
   "engines": {
-    "node": ">=22.13"
+    "node": "^20.19.0 || >=22.13"
   },
   "scripts": {
     "generate": "npm run generate -w shared && node scripts/schema.mjs --sync",

@@ -176,7 +176,7 @@ export async function ingest(
   source: Source,
   eventId: string,
   text?: string,
-  image?: string,
+  images?: string[],
 ) {
   const other = [
     ...new Set(
@@ -193,7 +193,7 @@ export async function ingest(
       text,
     },
     extraction,
-    image,
+    images,
     (result) =>
       (!text ||
         text.length < 8 ||

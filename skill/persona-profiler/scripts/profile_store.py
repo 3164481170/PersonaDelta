@@ -12,7 +12,7 @@ import urllib.request
 
 
 HERE = pathlib.Path(__file__).resolve()
-DEFAULT_DB = HERE.parent.parent.parent.parent / "apps/server/data/persona.sqlite"
+DEFAULT_DB = HERE.parent.parent.parent.parent / "apps/server/data/personadelta.db"
 SCHEMA = json.loads((HERE.parents[1] / "schemas/profile.schema.json").read_text(encoding="utf-8"))
 DEFS = SCHEMA["definitions"]
 AXES = tuple(SCHEMA["properties"]["derived_axes"]["properties"])
@@ -369,7 +369,7 @@ def main():
     parser = Parser(description=__doc__)
     connection = parser.add_mutually_exclusive_group()
     connection.add_argument("--db", type=pathlib.Path, default=DEFAULT_DB,
-                            help="Existing PersonaDelta SQLite file (default: apps/server/data/persona.sqlite)")
+                            help="Existing PersonaDelta SQLite file (default: apps/server/data/personadelta.db)")
     connection.add_argument("--api-url", help="Local Express origin, e.g. http://127.0.0.1:3001")
     parser.add_argument("--admin-token-file", type=pathlib.Path, help="File containing only the local API admin token")
     commands = parser.add_subparsers(dest="command", required=True)

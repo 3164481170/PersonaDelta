@@ -1,0 +1,40 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    stop_grace_period: 200s
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3001"
+      DB_PATH: ${DB_PATH:-/app/data/personadelta.db}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      MCP_TOKEN: ${MCP_TOKEN:-}
+      # Match both cases so client-injected lowercase defaults cannot override the model route.
+      HTTP_PROXY: &http_proxy ${HTTP_PROXY:-}
+      HTTPS_PROXY: &https_proxy ${HTTPS_PROXY:-}
+      NO_PROXY: &no_proxy ${NO_PROXY:-localhost,127.0.0.1,app,nginx}
+      http_proxy: *http_proxy
+      https_proxy: *https_proxy
+      no_proxy: *no_proxy
+    volumes:
+      - ./data:/app/data
+    expose:
+      - "3001"
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+        restart: true
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./deploy/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./deploy/certs:/etc/nginx/certs:ro
+      - ./deploy/webroot:/var/www/certbot:ro

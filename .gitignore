@@ -32,3 +32,11 @@ backups/
 __pycache__/
 *.py[cod]
 .venv/
+!/.env.example
+/deploy/certs/
+/deploy/webroot/
+/deploy/nginx/https.conf
+*.crt
+*.p12
+*.pfx
+*.token

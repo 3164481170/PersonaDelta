@@ -56,6 +56,8 @@ export function openDatabase(filename: string) {
   const db = new Database(filename);
   try {
     db.pragma("foreign_keys = ON");
+    db.pragma("journal_mode = WAL");
+    db.pragma("synchronous = FULL");
     db.transaction(() => {
       db.exec(schema);
       const columns = db.pragma("table_info(predictions)") as {
@@ -71,5 +73,15 @@ export function openDatabase(filename: string) {
   } catch (error) {
     db.close();
     throw error;
+  }
+}
+
+export function closeDatabase(db: Database.Database) {
+  if (!db.open) return;
+  try {
+    // PASSIVE leaves frames needed by other readers (e.g. Stdio) intact.
+    db.pragma("wal_checkpoint(PASSIVE)");
+  } finally {
+    db.close();
   }
 }

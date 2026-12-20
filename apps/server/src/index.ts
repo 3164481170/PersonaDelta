@@ -1,6 +1,6 @@
 import { databasePath, loadEnvironment } from "./config.js";
 import { createApp, createGuestApp } from "./app.js";
-import { openDatabase } from "./database.js";
+import { openDatabase, closeDatabase } from "./database.js";
 
 loadEnvironment();
 const port = Number(process.env.PORT ?? 3001);
@@ -20,18 +20,24 @@ if (
   throw new Error("Invalid QUIZ_PORT");
 const db = openDatabase(databasePath());
 const app = createApp(db);
-const server = app.listen(port, "127.0.0.1", () => {
-  console.log(`PersonaDelta listening on http://127.0.0.1:${port}`);
+const host = process.env.HOST?.trim() || "127.0.0.1";
+const server = app.listen(port, host, () => {
+  console.log(`PersonaDelta listening on http://${host}:${port}`);
 });
 const listeners = [server];
 if (quizPort) listeners.push(createGuestApp(db).listen(quizPort, "127.0.0.1"));
-for (const signal of ["SIGINT", "SIGTERM"]) {
-  process.once(signal, () => {
-    void app.closeMcp();
-    let remaining = listeners.length;
-    for (const listener of listeners)
-      listener.close(() => {
-        if (--remaining === 0) db.close();
-      });
-  });
+let stopping = false;
+async function shutdown() {
+  if (stopping) return;
+  stopping = true;
+  const drained = listeners.map(
+    (listener) => new Promise<void>((done) => listener.close(() => done())),
+  );
+  const deadline = setTimeout(() => {
+    for (const listener of listeners) listener.closeAllConnections();
+  }, 185_000).unref();
+  await Promise.all([...drained, app.closeMcp()]);
+  clearTimeout(deadline);
+  closeDatabase(db);
 }
+for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, shutdown);

@@ -1,5 +1,5 @@
 import { coldStart } from "./coldStart.js";
-import { Router, type ErrorRequestHandler, type Request } from "express";
+import { Router, type ErrorRequestHandler, type RequestHandler } from "express";
 import multer from "multer";
 import type Database from "better-sqlite3";
 import { z } from "zod";
@@ -16,29 +16,36 @@ import { batchTest } from "../services/prediction.js";
 import { store } from "../services/store.js";
 
 const maxImage = 5 * 1024 * 1024;
+const maxFiles = 5;
+const checkLength: RequestHandler = (req, res, next) => {
+  if (Number(req.get("content-length")) > 25 * 1024 * 1024)
+    return next(new ApiError(413, "请求超过 25 MiB"));
+  next();
+};
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: {
     fileSize: maxImage,
-    files: 1,
+    files: maxFiles,
     fields: 4,
-    parts: 6,
+    parts: maxFiles + 5,
     fieldSize: 128 * 1024,
   },
-}).single("image");
+}).array("image", maxFiles);
 const material = z.strictObject({
   ...materialFields,
   text: materialFields.text.optional(),
-  image_base64: z.string().min(1).optional(),
+  image_base64: z
+    .union([z.string().min(1), z.array(z.string().min(1)).min(1).max(maxFiles)])
+    .optional(),
 });
 
-function imageURL(req: Request, encoded?: string) {
-  if (!req.file && !encoded) return;
-  if (req.file && encoded) throw new ApiError(400, "请只上传一张图片");
+function imageURL(image: string | Buffer) {
+  const encoded = typeof image === "string" ? image : undefined;
   const raw = encoded?.replace(/^data:image\/(?:jpeg|png|webp);base64,/i, "");
   if (raw && /[^A-Za-z0-9+/=]/.test(raw))
     throw new ApiError(400, "无效 Base64");
-  const bytes = req.file?.buffer ?? Buffer.from(raw!, "base64");
+  const bytes = Buffer.isBuffer(image) ? image : Buffer.from(raw!, "base64");
   if (bytes.length > maxImage) throw new ApiError(413, "图片超过 5 MiB");
   const header = bytes.subarray(0, 12).toString("hex");
   const mime = header.startsWith("89504e470d0a1a0a")
@@ -97,17 +104,24 @@ export function api(db: Database.Database) {
     repo.record(p, event, patch.source_type, patch);
     res.json(p);
   });
-  router.post("/profiles/:id/ingest", upload, async (req, res) => {
+  router.post("/profiles/:id/ingest", checkLength, upload, async (req, res) => {
+    const files = Array.isArray(req.files) ? req.files : [];
     try {
       const profileId = z.string().parse(req.params.id);
       const input = material.parse(req.body);
-      const image = imageURL(req, input.image_base64);
+      const encoded = input.image_base64;
+      if (files.length && encoded)
+        throw new ApiError(400, "请只使用一种图片上传方式");
+      const images = encoded
+        ? (Array.isArray(encoded) ? encoded : [encoded]).map(imageURL)
+        : files.map((f) => imageURL(f.buffer));
       delete input.image_base64;
-      if (!input.text && !image) throw new ApiError(400, "请提供文本或图片");
-      res.json(await service.ingest(llmFor(req), profileId, input, image));
+      if (!input.text && !images.length)
+        throw new ApiError(400, "请提供文本或图片");
+      res.json(await service.ingest(llmFor(req), profileId, input, images));
     } finally {
-      req.file?.buffer.fill(0);
-      delete req.file;
+      for (const file of files) file.buffer.fill(0);
+      delete req.files;
       req.body = undefined;
     }
   });

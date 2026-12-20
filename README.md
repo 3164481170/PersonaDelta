@@ -9,7 +9,7 @@
 ```text
 apps/server/                Express、better-sqlite3、模型客户端和业务 API
   src/mcp/                  共享工具、规则资源和两种 MCP 传输
-  data/persona.sqlite       运行时数据库，首次启动自动创建，Git 忽略
+  data/personadelta.db       运行时数据库，首次启动自动创建，Git 忽略
   test/                     单元测试、模拟模型及 CLI 跨端测试
 apps/web/                   React、Vite、Tailwind 工作台和访客问卷
 shared/
@@ -24,9 +24,141 @@ skill/persona-profiler/
   scripts/profile_store.py  Python 标准库 CLI
 ```
 
+## Docker Compose 自托管上线指南
+
+准备 Linux、Docker Engine 和 Compose v2.24+。Nginx 是唯一发布端口的服务，通过内部网络访问 `app:3001`。Express 托管 React 静态文件和 SPA 页面，同时提供 API 与 MCP。SQLite 使用本机磁盘和单个应用实例，避免将 WAL 数据库放到网络文件系统。
+
+> **公网必须使用 HTTPS，为 ADMIN_TOKEN 和 MCP_TOKEN 分别设置强随机口令。** 容器缺少任一口令时拒绝启动。默认 HTTP 仅用于本地验证、首次签证或受保护的上游代理。不要在明文网络发送口令、档案或问卷。这里按指定版本使用 Node 20 和 Nginx 1.27，长期公网运行前请评估其支持周期和安全更新。
+
+### 1. 准备配置
+
+在仓库根目录执行。已有本地档案时，启动前先看第 4 节的迁移步骤。根目录 `.env` 供 Compose 使用，源码开发读取 `apps/server/.env`。
+
+```sh
+umask 077
+cp -n .env.example .env
+chmod 600 .env
+openssl rand -hex 32
+openssl rand -hex 32
+mkdir -p data backups deploy/certs
+mkdir -p deploy/webroot/.well-known/acme-challenge
+chmod 755 deploy/webroot deploy/webroot/.well-known deploy/webroot/.well-known/acme-challenge
+```
+
+将生成的两个随机值分别填入根目录 `.env`。不要把实际值写入示例文件、命令历史、截图或工单。
+
+| 字段 | 配置方法 |
+| --- | --- |
+| `ADMIN_TOKEN`、`MCP_TOKEN` | 各用一个独立的 64 位十六进制随机值，分别保护工作台和 MCP |
+| `LLM_BASE_URL`、`LLM_MODEL`、`LLM_API_KEY` | 填写容器可达的 OpenAI 兼容地址、模型名和密钥。无密钥本地模型可留空 Key。访客问卷和 MCP 使用服务端配置 |
+| `DB_PATH` | 保持 `/app/data/personadelta.db`，对应宿主机 `./data/personadelta.db` |
+| `HTTP_PORT`、`HTTPS_PORT` | 默认 80、443。已有宿主机反代时按第 3 节绑定回环地址 |
+| `HTTP_PROXY`、`HTTPS_PROXY`、`NO_PROXY` | 可选出站代理。将内网模型地址加入逗号分隔的 NO_PROXY。容器内的 127.0.0.1 指向容器自身 |
+| `MCP_ALLOWED_ORIGINS` | 按需填写允许的浏览器来源，含协议和非默认端口，例如 `https://admin.example.com` |
+
+仅使用项目专属数据目录。启动脚本将挂载目录和默认数据库文件的所有权交给 node 用户，随后降权运行。Compose 插值优先使用同名宿主环境变量，请核对代理、口令和端口。使用 `config -q` 校验，避免在日志中显示展开后的秘密。
+
+### 2. 启动与更新
+
+```sh
+docker compose config -q
+docker compose up -d --build
+docker compose ps
+curl -fsS http://127.0.0.1/api/health
+```
+
+应用健康后才会启动 Nginx。正常返回 `{"status":"ok"}`，自定义端口时修改 curl 地址。排错可在受信终端运行 `docker compose logs --tail=50 app nginx`。首次签证前限制公网对 HTTP 的访问，仅对外开放 ACME 验证路径。
+
+更新前保留快照。下方命令用于默认模式。独立 HTTPS 模式需在后续启停和更新时继续使用第 3 节的两份 Compose 文件。
+
+```sh
+./scripts/backup_db.sh
+git pull --ff-only
+docker compose up -d --build
+docker compose ps
+```
+
+用 `docker compose down` 停止服务。收到 SIGTERM 或 SIGINT 后，应用停止接收新连接，关闭 MCP 流，等待在途请求结束，再执行 WAL 检查点并关闭数据库。Compose 留出 200 秒退出时间。
+
+### 3. 域名与 HTTPS
+
+**方案 A · 独立 Nginx 容器与 Let's Encrypt**
+
+域名解析到服务器，公网 80 和 443 可达。先按第 2 节启动 HTTP 站点。默认站点与 Certbot 共享 `deploy/webroot`。替换域名与邮箱，在同一终端签发证书并生成 HTTPS 配置。
+
+```sh
+DOMAIN=persona.example.com
+EMAIL=admin@example.com
+docker compose -f docker-compose.yml -f docker-compose.https.yml run --rm certbot \
+  certonly --webroot -w /var/www/certbot --cert-name "$DOMAIN" -d "$DOMAIN" \
+  --email "$EMAIL" --agree-tos --non-interactive
+sed "s/YOUR_DOMAIN/$DOMAIN/g" deploy/nginx/https.conf.template > deploy/nginx/https.conf
+docker compose -f docker-compose.yml -f docker-compose.https.yml config -q
+docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
+docker compose -f docker-compose.yml -f docker-compose.https.yml exec -T nginx nginx -t
+curl -fsS "https://$DOMAIN/api/health"
+```
+
+证书目录整体挂载，保留 `live/` 指向 `archive/` 的相对链接。HTTP 仅保留 ACME 验证路径，其他请求跳转 HTTPS。以下续期命令建议在宿主机定时任务中每天从仓库根目录运行一次，首次可在 renew 后加 `--dry-run` 演练。
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.https.yml run --rm certbot renew --webroot -w /var/www/certbot --quiet &&
+docker compose -f docker-compose.yml -f docker-compose.https.yml exec -T nginx nginx -s reload
+```
+
+**方案 B · 宿主机已有 Nginx 或其他反代**
+
+在根目录 `.env` 设置 `HTTP_PORT=127.0.0.1:18080`、`HTTPS_PORT=127.0.0.1:18443`，仅使用默认 Compose 文件。证书交由外层代理管理。将下方配置加入宿主 Nginx 的 HTTPS server 块，避免外层代理限制上传或缓冲 MCP 流。
+
+```nginx
+client_max_body_size 25M;
+proxy_http_version 1.1;
+proxy_set_header Host $http_host;
+proxy_set_header Connection "";
+proxy_set_header X-Real-IP $remote_addr;
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+proxy_set_header X-Forwarded-Proto $scheme;
+proxy_request_buffering off;
+proxy_read_timeout 180s;
+location = /mcp {
+    proxy_buffering off;
+    proxy_cache off;
+    proxy_read_timeout 3600s;
+    proxy_pass http://127.0.0.1:18080;
+}
+location / {
+    proxy_pass http://127.0.0.1:18080;
+}
+```
+
+浏览器调用 MCP 时，将外部 HTTPS 来源加入 `MCP_ALLOWED_ORIGINS`。保留 Authorization 和 MCP 会话头，关闭敏感路径访问日志，限制口令尝试和问卷提交频率。
+
+### 4. 迁移、备份与恢复
+
+新版源码默认库为 `apps/server/data/personadelta.db`。相对 DB_PATH 基于 `apps/server` 解析，Web 与 Stdio 共用。旧版 `apps/server/data/persona.sqlite` 不会自动改名。继续在本机使用旧库可设置 `DB_PATH=./data/persona.sqlite`，Python CLI 通过 `--db` 指向同一文件。
+
+1. 正常关闭所有写入者且 WAL 已合并后，可把本地数据库直接安全传输到服务器 `./data/personadelta.db`。若仍在运行或存在未合并的 WAL，先用下方脚本取得一致快照，避免只复制主文件造成数据丢失。
+2. 停止目标服务。目标已有数据时先备份，将旧主文件及其 `-wal`、`-shm` 一起移至独立备份目录，再将快照放到空数据目录并命名为 `personadelta.db`。
+3. 按原部署模式启动，核对档案、校准锚点和两项命中率。恢复快照采用相同步骤。
+
+```sh
+# 正在运行的 Compose 服务
+./scripts/backup_db.sh
+# 或用本机 Python 3 标准库备份指定文件
+./scripts/backup_db.sh apps/server/data/persona.sqlite
+```
+
+两种模式均通过 SQLite 在线备份并执行 quick_check。成功后在 `./backups/` 生成带 UTC 时间戳的独立快照。定期将快照加密后另存到受控的异地存储。
+
+### 5. 公网验收
+
+- 打开首页与 `/profiles/:id`，刷新后应显示工作台或解锁页。未经授权的 `/api/profiles` 和 `/mcp` 请求应返回 401。
+- 远程 MCP 地址为 `https://你的域名/mcp`，请求头为 `Authorization: Bearer <MCP_TOKEN>`。下文「接入 MCP」提供完整客户端 JSON。初始化后检查 8 个工具和 2 份规则资源，再调用 `list_profiles` 核对工作台数据。
+- 取得参与者同意后生成测试问卷。在手机微信中通过移动网络打开 `https://你的域名/q/:shareCode`，确认标题正确、无需口令，完成 6+3 题并看到结果卡。回工作台刷新核对档案更新。微信域名限制、备案及外部模型连通性需在实际生产网络中验证。
+
 ## 本地开发
 
-推荐 Node.js 24（最低 22.13）、npm 11。CLI 和集成测试还需 Python 3.10+，其 sqlite3 应支持 STRICT 表和 JSON 函数，推荐 SQLite 3.38+。无需 pip。若 better-sqlite3 没有当前平台的预编译包，安装 Python、C++ 编译器和构建工具后重试。
+推荐 Node.js 24（也支持 20.19+ 的 20.x 和 22.13+）、npm 11。CLI 和集成测试还需 Python 3.10+，其 sqlite3 应支持 STRICT 表和 JSON 函数，推荐 SQLite 3.38+。无需 pip。若 better-sqlite3 没有当前平台的预编译包，安装 Python、C++ 编译器和构建工具后重试。
 
 在仓库根目录安装依赖，首次运行且尚无配置时复制模板。
 
@@ -62,7 +194,7 @@ curl -X POST http://127.0.0.1:3001/api/llm/test
 
 ## 接入 MCP
 
-本地 Stdio 和远程 Streamable HTTP 复用管理端的服务、模型环境变量与 `apps/server/data/persona.sqlite`。MCP 不读取浏览器 BYOK。客户端能读写全部档案并触发模型请求，请仅授权可信客户端。以下为支持 `mcpServers` 的客户端配置，替换路径、域名与口令后任选一种接入。
+本地 Stdio 和远程 Streamable HTTP 复用管理端的服务、模型环境变量与 `apps/server/data/personadelta.db`。MCP 不读取浏览器 BYOK。客户端能读写全部档案并触发模型请求，请仅授权可信客户端。以下为支持 `mcpServers` 的客户端配置，替换路径、域名与口令后任选一种接入。
 
 ### 远程 Streamable HTTP
 
@@ -133,7 +265,7 @@ LLM_MODEL=deepseek-flash
 PORT=3001
 ```
 
-**分屏传图**时建议将长聊天记录按屏切开，每次传一张清晰截图，保持发言人位置一致。裁掉账号、头像、地址等标识，在文本框说明目标发言人和先后顺序，选好场景再提交。避免不同截图重复计入同一段对话。应用支持单张 PNG、JPEG 或 WebP，最大 5 MiB。图片会发送至所选模型提供方。
+**分屏传图**时建议将长聊天记录按屏切开，按时间顺序选择清晰截图，保持发言人位置一致。裁掉账号、头像、地址等标识，在文本框说明目标发言人和先后顺序，选好场景再提交。避免不同截图重复计入同一段对话。应用支持一次最多 5 张 PNG、JPEG 或 WebP，每张最多 5 MiB，工作台附件总计最多 24 MiB。图片会发送至所选模型提供方。
 
 ### Ollama 本地离线
 
@@ -173,7 +305,7 @@ npm run build
 npm start -w apps/server
 ```
 
-`npm run build` 生成 `apps/server/dist` 和 `apps/web/dist`。生产启动命令只启动 API，静态前端需要单独托管。保留工作区依赖、shared 和服务端数据目录。在可信机器上，可用以下最小 Caddy 配置在本机 8787 端口同时访问静态页面和 API。把 root 改为实际绝对路径，保存为 Caddyfile 后运行 `caddy run --config Caddyfile`。
+`npm run build` 生成 `apps/server/dist` 和 `apps/web/dist`。生产命令由 Express 同时托管工作台、问卷、API 和 MCP，默认地址为 http://127.0.0.1:3001 。也可用前置代理单独托管静态文件。保留工作区依赖、shared 和服务端数据目录。在可信机器上，可用以下最小 Caddy 配置在本机 8787 端口同时访问静态页面和 API。把 root 改为实际绝对路径，保存为 Caddyfile 后运行 `caddy run --config Caddyfile`。
 
 ```caddyfile
 http://localhost:8787 {
@@ -202,11 +334,11 @@ Agent 负责理解已授权素材、根据 [反巴纳姆规范](skill/persona-pr
 
 ### CLI 快速操作
 
-从仓库根目录执行。全局连接参数放在子命令前，`--db` 与 `--api-url` 二选一。默认直连仓库的 `apps/server/data/persona.sqlite`，路径错误时不会创建空库。API 模式只连接回环地址的管理端，支持以 `/api` 结尾的 URL，禁止重定向。除帮助外，成功时输出一份 JSON，错误时输出带 error 字段的 JSON 并返回非零退出码。
+从仓库根目录执行。全局连接参数放在子命令前，`--db` 与 `--api-url` 二选一。默认直连仓库的 `apps/server/data/personadelta.db`，路径错误时不会创建空库。API 模式只连接回环地址的管理端，支持以 `/api` 结尾的 URL，禁止重定向。除帮助外，成功时输出一份 JSON，错误时输出带 error 字段的 JSON 并返回非零退出码。
 
 ```sh
 CLI=skill/persona-profiler/scripts/profile_store.py
-DB=apps/server/data/persona.sqlite
+DB=apps/server/data/personadelta.db
 BASE=http://127.0.0.1:3001
 python3 "$CLI" --help
 python3 "$CLI" --db "$DB" list
@@ -284,7 +416,7 @@ Git 默认忽略环境文件、数据库、上传目录和 JSON 文件，仅放�
 | POST /profiles/:id/predictions/batch-test | `{"count":5}`，默认 5，允许 5 到 10，返回 predictions 数组 |
 | POST /predictions/:predictionId/calibrate | `{"actual_answer":"先发短句确认","score":0.5}`，可指定 profile_id 校验归属及 root_cause 记录归因，返回 profile、anchor、stats |
 
-录入必须选择场景 `partner / close_friend / stranger / public_social / visual` 和来源 `chat_log / stealth_probe / self_quiz / observer_intake`。最高权重来源 `calibrated_truth` 仅由校准产生。可用 `image_base64` 传原始 Base64 或 data URL，也可用 multipart/form-data 的 `image` 字段传单张 PNG、JPEG 或 WebP，最大 5 MiB。可附带 text。版本冲突返回 409，请重新获取画像再录入。
+录入必须选择场景 `partner / close_friend / stranger / public_social / visual` 和来源 `chat_log / stealth_probe / self_quiz / observer_intake`。最高权重来源 `calibrated_truth` 仅由校准产生。可用 `image_base64` 传原始 Base64、data URL 或按顺序排列的字符串数组，也可在 multipart/form-data 中重复使用 `image` 字段。最多 5 张 PNG、JPEG 或 WebP，每张最多 5 MiB。整个请求最多 25 MiB，Base64 编码会增加约三分之一的体积，较大图片优先使用 multipart。可附带 text。版本冲突返回 409，请重新获取画像再录入。
 
 预测返回 `id`、`natural_question`、`prediction`、`secondary_possibility`、`excluded`、`confidence`、`reasoning`、`contexts`、`affected_axes` 和 `insufficient_evidence`。盲测时只向答题者展示 natural_question。预测输入只包含本题参数和压缩画像，包括每个场景最近 6 条记录和最近 12 个锚点的简短摘录。服务端结合显式标签、关键词和模型分类判断盲区。缺失场景、低置信维度或证据不足均降为 low。基率和语义区分度依赖模型判断与规则过滤，未经过人群统计验证。
 

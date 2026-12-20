@@ -63,7 +63,7 @@ export function workbench(db: Database.Database) {
         source_type: z.infer<typeof materialFields.source_type>;
         text?: string | undefined;
       },
-      image?: string,
+      images?: string[],
     ) {
       const p = repo.get(profileId);
       const id = crypto.randomUUID();
@@ -74,7 +74,7 @@ export function workbench(db: Database.Database) {
         input.source_type,
         id,
         input.text,
-        image,
+        images,
       );
       repo.record(p, id, input.source_type, payload);
       return p;
